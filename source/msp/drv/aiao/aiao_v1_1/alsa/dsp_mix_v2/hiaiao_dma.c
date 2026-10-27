@@ -615,6 +615,10 @@ static int hi_dma_trigger(struct snd_pcm_substream* substream, int cmd)
 static int hi_dma_mmap(struct snd_pcm_substream* substream,
                        struct vm_area_struct* vma)
 {
+#if defined(__aarch64__) && !defined(HI_ALSA_AI_SUPPORT)
+    /* AO copies PCM data into its own track buffer; no device DMA is used. */
+    return snd_pcm_lib_default_mmap(substream, vma);
+#else
     struct snd_pcm_runtime* runtime = substream->runtime;
     int ret;
     unsigned int size;
@@ -637,6 +641,7 @@ static int hi_dma_mmap(struct snd_pcm_substream* substream,
     }
 
     return 0;
+#endif
 }
 
 static snd_pcm_uframes_t hi_dma_pointer(struct snd_pcm_substream* substream)
@@ -1145,7 +1150,11 @@ static int hi_dma_pcm_new(struct snd_soc_pcm_runtime* rtd)
         pcm->streams[SNDRV_PCM_STREAM_CAPTURE].substream)
     {
 
-#ifdef __aarch64__
+#if defined(__aarch64__) && !defined(HI_ALSA_AI_SUPPORT)
+        /* The software AO ring does not need a DMA-capable platform device. */
+        ret = snd_pcm_lib_preallocate_pages_for_all(pcm, SNDRV_DMA_TYPE_CONTINUOUS,
+                snd_dma_continuous_data(GFP_KERNEL), DMA_BUFFER_SIZE, DMA_BUFFER_SIZE);
+#elif defined(__aarch64__)
         struct snd_card* card = rtd->card->snd_card;
         ret = snd_pcm_lib_preallocate_pages_for_all(pcm, SNDRV_DMA_TYPE_DEV, card->dev,
                 DMA_BUFFER_SIZE, DMA_BUFFER_SIZE);

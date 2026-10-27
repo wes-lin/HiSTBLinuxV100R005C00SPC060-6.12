@@ -1,0 +1,28 @@
+# Build outputs
+out/
+build/
+dist/
+*.log
+.qmake.stash
+
+# IDE / tools
+.snow/
+__pycache__/
+
+# Kernel source trees (managed separately via patches)
+source/kernel/linux-4.4.y/
+source/kernel/linux-6.12.y/
+
+# Toolchains (binary, too large for git)
+tools/linux/toolchains/arm-gcc12-linux-gnueabihf/
+
+# Rootfs images (build artifacts)
+rootfs.img
+*.img
+*.squashfs
+
+# Qt player build artifacts
+sample/qt-player/build/
+sample/qt-player/dist/
+sample/qt-player/.qmake.stash
+sample/qt-player/

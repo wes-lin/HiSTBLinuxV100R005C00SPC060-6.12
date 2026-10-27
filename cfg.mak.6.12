@@ -1,0 +1,55 @@
+#================================================================
+#   HiSTB SDK V6.12 kernel adaptation configuration
+#   Target: Hi3798MV200, Linux 6.12
+#================================================================
+
+#----------------------------------------------------------------
+# Chip type - hi3798mv200
+#----------------------------------------------------------------
+CFG_HI_CHIP_TYPE=hi3798mv200
+CFG_HI_CPU_ARCH=cortex-a7
+
+#----------------------------------------------------------------
+# Toolchain for kernel 6.12 (gcc 12.2 required)
+#   - 4.4 kernel uses: arm-histbv320-linux (gcc 4.9.4)
+#   - 6.12 kernel uses: arm-gcc12-linux-gnueabihf (gcc 12.2.1)
+#----------------------------------------------------------------
+CFG_HI_KERNEL_6_12_TOOLCHAINS_NAME=arm-gcc12-linux-gnueabihf
+CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX=arm-none-linux-gnueabihf
+
+# Userspace still uses the original Hisilicon toolchain (compatible with kernel ABI)
+CFG_HI_ARM_TOOLCHAINS_NAME=arm-histbv320-linux
+CFG_HI_AARCH64_TOOLCHAINS_NAME=aarch64-histbv100-linux
+
+#----------------------------------------------------------------
+# Kernel 6.12 specific paths
+#----------------------------------------------------------------
+HI_KERNEL_6_12_DIR=source/kernel/linux-6.12.y
+HI_KERNEL_6_12_DEFCONFIG=hi3798mv200_defconfig
+
+#----------------------------------------------------------------
+# Boot flags
+#----------------------------------------------------------------
+CFG_HI_BOOT_TOOLCHAINS_NAME=$(CFG_HI_ARM_TOOLCHAINS_NAME)
+
+#----------------------------------------------------------------
+# Kernel build switches
+#----------------------------------------------------------------
+CFG_HI_KERNEL_VERSION=6.12
+CFG_HI_KERNEL_ARCH=arm
+CFG_HI_KERNEL_CROSS_COMPILE=$(CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX)-
+
+#----------------------------------------------------------------
+# Image output
+#----------------------------------------------------------------
+HI_KERNEL_6_12_IMAGE=uImage
+HI_KERNEL_6_12_DTB=hi3798mv200.dtb
+
+#----------------------------------------------------------------
+# Feature switches (for minimal boot)
+#   Stage 1: Boot to shell only
+#   Stage 2: Add storage/network
+#   Stage 3: Add MSP drivers (vfmw/vo/hdmi...)
+#----------------------------------------------------------------
+CFG_HI_KERNEL_6_12_STAGE=1
+CFG_HI_KERNEL_6_12_MINIMAL_BOOT=y

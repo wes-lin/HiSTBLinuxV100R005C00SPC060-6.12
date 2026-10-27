@@ -31,6 +31,10 @@ else
 SANDBOX_STRIP_SUPPORT := STRIP_CLOSE
 endif
 
+HISTB_EMUELEC_TOOL_ROOT ?= $(abspath $(SDK_DIR)/../emuelec/tools/histb)
+HISTB_EMUELEC_APP_OVERLAY ?= $(abspath $(SDK_DIR)/../artifacts/overlay)
+HISTB_EMUELEC_ROOTFS_OVERLAY ?= $(HISTB_EMUELEC_TOOL_ROOT)/rootfs-overlay
+
 #===============================================================================
 # rule
 #===============================================================================
@@ -52,6 +56,27 @@ ifeq ($(HI_USER_SPACE_LIB64),y)
 	$(AT)-cp -arf $(HI_EXTERN_LIB64_DIR)/* $(HI_ROOTBOX_DIR)/usr/lib64/
 endif
 endif
+ifneq ($(HISTB_EMUELEC_DISABLE),y)
+	$(AT)test -x $(HISTB_EMUELEC_APP_OVERLAY)/opt/emuelec/bin/emulationstation || \
+		(echo "HiSTB EmuELEC overlay is incomplete: run the tools/histb builds first" >&2; false)
+	$(AT)test -x $(HISTB_EMUELEC_APP_OVERLAY)/opt/emuelec/bin/run-emulationstation.sh
+	$(AT)test -x $(HISTB_EMUELEC_APP_OVERLAY)/opt/emuelec/bin/histb-egl-smoke
+	$(AT)test -e $(HISTB_EMUELEC_APP_OVERLAY)/opt/emuelec/lib/libSDL2-2.0.so.0
+	$(AT)test -x $(HISTB_EMUELEC_ROOTFS_OVERLAY)/etc/init.d/S95emuelec
+	$(AT)test -x $(HISTB_EMUELEC_ROOTFS_OVERLAY)/usr/bin/histb-emuelec-stop
+	$(AT)test -x $(HISTB_EMUELEC_ROOTFS_OVERLAY)/usr/bin/histb-storage-init
+	$(AT)test -x $(HISTB_EMUELEC_TOOL_ROOT)/target/install-release.sh
+	$(AT)test -z "$$(find -L $(HISTB_EMUELEC_APP_OVERLAY)/opt/emuelec/lib -type l -print -quit)" || \
+		(echo "HiSTB EmuELEC overlay contains a broken library symlink" >&2; false)
+	$(AT)cp -arf $(HISTB_EMUELEC_APP_OVERLAY)/. $(HI_ROOTBOX_DIR)/
+	$(AT)cp -arf $(HISTB_EMUELEC_ROOTFS_OVERLAY)/. $(HI_ROOTBOX_DIR)/
+	$(AT)install -m 0755 $(HISTB_EMUELEC_TOOL_ROOT)/target/install-release.sh \
+		$(HI_ROOTBOX_DIR)/usr/bin/histb-install-release
+	$(AT)grep -q '^::shutdown:/usr/bin/histb-emuelec-stop$$' $(HI_ROOTBOX_DIR)/etc/inittab || \
+		sed -i '\|^::shutdown:/bin/umount -a -r$$|i::shutdown:/usr/bin/histb-emuelec-stop' \
+		$(HI_ROOTBOX_DIR)/etc/inittab
+endif
+
 ifeq ($(CFG_HI_TEE_SUPPORT),y)
 	$(AT)if [[ -d $(HI_TA_IMAGE_DIR) ]] ; then \
 		for file in `ls $(HI_TA_IMAGE_DIR)` ; do ( \

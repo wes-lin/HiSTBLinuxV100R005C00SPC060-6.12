@@ -8,6 +8,10 @@
 #include <jtag_prg.h>
 #include <errno.h>
 #include <asm/io.h>
+/* download_image() needs FLAG_PARSE_SEMICOLON / parse_string_outer() when
+ * CONFIG_SYS_HUSH_PARSER is enabled; the vendor tree forgot this include
+ * because hush was never switched on. */
+#include <hush.h>
 
 #define dump_buf(buf, len) do{\
 	int i;\

@@ -69,7 +69,7 @@ Date                    Author                Modification
 #include "hi_gfx_sys_k.h"
 
 /***************************** Macro Definition *************************************************/
-//#define CFG_HIFB_SUPPORT_CONSOLE
+#define CFG_HIFB_SUPPORT_CONSOLE
 //#define CFG_HIFB_PROC_DEBUG
 
 /**
@@ -5534,6 +5534,9 @@ static HI_S32 DRV_HIFB_Open(struct fb_info *info, HI_S32 user)
     HI_S32 HifbDevOpenCnt = 0;
     HI_S32 Ret   = HI_SUCCESS;
     HIFB_PAR_S *par = NULL;
+#ifdef CFG_HIFB_SUPPORT_CONSOLE
+    struct fb_videomode mode;
+#endif
 
     HIFB_CHECK_NULLPOINTER_RETURN(info, HI_FAILURE);
     par = (HIFB_PAR_S *)info->par;
@@ -5600,6 +5603,17 @@ static HI_S32 DRV_HIFB_Open(struct fb_info *info, HI_S32 user)
     if (HIFB_LAYER_HD_0 == par->stBaseInfo.u32LayerID)
     {/** if not open fb0 first, you should clear logo to release logo **/
         DRV_HIFB_GetBaseData(par->stBaseInfo.u32LayerID);
+    }
+#endif
+
+#ifdef CFG_HIFB_SUPPORT_CONSOLE
+    /* Opening the layer can replace var with the boot logo mode. fbcon must
+     * find that mode in modelist before it initializes its display state. */
+    fb_var_to_videomode(&mode, &info->var);
+    Ret = fb_add_videomode(&mode, &info->modelist);
+    if (Ret < 0)
+    {
+        goto ERROR_EXIT;
     }
 #endif
 
@@ -6112,6 +6126,7 @@ HI_S32 HIFB_DRV_ModInit(HI_VOID)
             goto ERR_EXIT;
         }
 
+#ifndef CFG_HIFB_SUPPORT_CONSOLE
         Ret = DRV_HIFB_AllocLayerBuffer(u32LayerId,s_stLayer[u32LayerId].u32LayerSize);
         if (HI_SUCCESS != Ret)
         {
@@ -6123,6 +6138,8 @@ HI_S32 HIFB_DRV_ModInit(HI_VOID)
         {
             continue;
         }
+
+#endif
 
         #ifdef CFG_HIFB_SCROLLTEXT_SUPPORT
             HI_GFX_Memset(&s_stTextLayer[u32LayerId], 0, sizeof(s_stTextLayer[u32LayerId]));
@@ -6325,22 +6342,57 @@ static inline HI_S32 DRV_HIFB_RegisterFrameBuffer(HI_U32 u32LayerId)
     FbInfo->pseudo_palette = (HI_U8*)(FbInfo->par) + sizeof(HIFB_PAR_S);
     FbInfo->fix.smem_len = s_stLayer[u32LayerId].u32LayerSize;
 
-    Ret = register_framebuffer(FbInfo);
-    if (Ret < 0)
+    /* register_framebuffer may synchronously open and draw through fbcon. */
+    if (IS_HD_LAYER(u32LayerId))
     {
-        HIFB_ERROR("failed to register_framebuffer!\n");
-        framebuffer_release(FbInfo);
-        s_stLayer[u32LayerId].pstInfo = NULL;
-        return HI_FAILURE;
+        FbInfo->var = s_stDefVar[HIFB_LAYER_TYPE_HD];
+    }
+    else if (IS_SD_LAYER(u32LayerId))
+    {
+        FbInfo->var = s_stDefVar[HIFB_LAYER_TYPE_SD];
+    }
+    else if (IS_MINOR_HD_LAYER(u32LayerId))
+    {
+        FbInfo->var = s_stDefVar[HIFB_LAYER_TYPE_AD];
     }
 
-    pstPar->bFrameBufferRegister = HI_TRUE;
+#ifdef CFG_HIFB_SUPPORT_CONSOLE
+    Ret = DRV_HIFB_AllocLayerBuffer(u32LayerId, s_stLayer[u32LayerId].u32LayerSize);
+    if (Ret != HI_SUCCESS)
+    {
+        goto REGISTER_FAILED;
+    }
+    Ret = DRV_HIFB_InitAllocCmapBuffer(u32LayerId);
+    if (Ret != HI_SUCCESS)
+    {
+        goto REGISTER_FAILED;
+    }
+#endif
 
 #ifdef CFG_HIFB_FENCE_SUPPORT
     init_waitqueue_head(&pstPar->WaiteEndFenceRefresh);
 #endif
 
+    Ret = register_framebuffer(FbInfo);
+    if (Ret < 0)
+    {
+        HIFB_ERROR("failed to register_framebuffer!\n");
+        goto REGISTER_FAILED;
+    }
+
+    pstPar->bFrameBufferRegister = HI_TRUE;
+
+
     return HI_SUCCESS;
+
+REGISTER_FAILED:
+#ifdef CFG_HIFB_SUPPORT_CONSOLE
+    DRV_HIFB_DInitAllocCmapBuffer(u32LayerId);
+    DRV_HIFB_FreeLayerBuffer(u32LayerId);
+#endif
+    framebuffer_release(FbInfo);
+    s_stLayer[u32LayerId].pstInfo = NULL;
+    return HI_FAILURE;
 }
 
 static inline HI_VOID DRV_HIFB_UnRegisterFrameBuffer(HI_U32 u32LayerId)

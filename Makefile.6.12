@@ -1,0 +1,105 @@
+#================================================================
+#   Linux 6.12 kernel build targets (parallel to main Makefile)
+#   Usage:
+#     make -f Makefile.6.12 kernel612_prepare
+#     make -f Makefile.6.12 kernel612_defconfig
+#     make -f Makefile.6.12 kernel612
+#     make -f Makefile.6.12 kernel612_clean
+#================================================================
+
+include cfg.mak.6.12
+
+SDK_DIR := $(shell pwd)
+HI_KERNEL_DIR := $(SDK_DIR)/$(HI_KERNEL_6_12_DIR)
+HI_TOOLCHAIN_DIR := $(SDK_DIR)/tools/linux/toolchains/$(CFG_HI_KERNEL_6_12_TOOLCHAINS_NAME)
+HI_OUT_DIR := $(SDK_DIR)/out/hi3798mv200_6.12
+
+export PATH := $(HI_TOOLCHAIN_DIR)/bin:$(PATH)
+
+CROSS_COMPILE := $(CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX)-
+ARCH := arm
+KERNEL_OUT := $(HI_OUT_DIR)/kernel
+KERNEL_BUILD := $(HI_KERNEL_DIR)/.build
+
+NPROCS := $(shell nproc)
+
+.PHONY: kernel612_prepare kernel612_defconfig kernel612 kernel612_dtb kernel612_clean \
+        kernel612_menuconfig kernel612_info kernel612_toolchain_check
+
+#----------------------------------------------------------------
+# Sanity check: toolchain must exist
+#----------------------------------------------------------------
+kernel612_toolchain_check:
+	@if [ ! -x $(HI_TOOLCHAIN_DIR)/bin/$(CROSS_COMPILE)gcc ]; then \
+		echo "ERROR: toolchain not found: $(HI_TOOLCHAIN_DIR)/bin/$(CROSS_COMPILE)gcc"; \
+		exit 1; \
+	fi
+	@$(HI_TOOLCHAIN_DIR)/bin/$(CROSS_COMPILE)gcc --version | head -1
+	@echo "Toolchain OK: $(HI_TOOLCHAIN_DIR)"
+
+#----------------------------------------------------------------
+# Prepare: create output dirs, link defconfig
+#----------------------------------------------------------------
+kernel612_prepare: kernel612_toolchain_check
+	@mkdir -p $(HI_OUT_DIR) $(KERNEL_OUT) $(KERNEL_BUILD)
+	@if [ ! -f $(HI_KERNEL_DIR)/arch/arm/configs/$(HI_KERNEL_6_12_DEFCONFIG) ]; then \
+		echo "WARNING: $(HI_KERNEL_6_12_DEFCONFIG) not found in arch/arm/configs/"; \
+		echo "         please run 'make -f Makefile.6.12 kernel612_defconfig' first"; \
+	fi
+
+#----------------------------------------------------------------
+# Generate defconfig for hi3798mv200 on 6.12
+#----------------------------------------------------------------
+kernel612_defconfig: kernel612_prepare
+	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		O=$(KERNEL_BUILD) $(HI_KERNEL_6_12_DEFCONFIG)
+
+#----------------------------------------------------------------
+# Build zImage + dtb
+#----------------------------------------------------------------
+kernel612: kernel612_prepare
+	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		O=$(KERNEL_BUILD) -j$(NPROCS) zImage dtbs modules
+	@mkdir -p $(KERNEL_OUT)
+	@cp -v $(KERNEL_BUILD)/arch/arm/boot/zImage $(KERNEL_OUT)/
+	@cp -v $(KERNEL_BUILD)/arch/arm/boot/dts/hisilicon/$(HI_KERNEL_6_12_DTB) $(KERNEL_OUT)/ 2>/dev/null || true
+	@echo "================================================================"
+	@echo " Kernel 6.12 build done"
+	@echo " zImage: $(KERNEL_OUT)/zImage"
+	@echo " dtb   : $(KERNEL_OUT)/$(HI_KERNEL_6_12_DTB)"
+	@echo "================================================================"
+
+kernel612_dtb: kernel612_prepare
+	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		O=$(KERNEL_BUILD) -j$(NPROCS) dtbs
+
+#----------------------------------------------------------------
+# Menuconfig
+#----------------------------------------------------------------
+kernel612_menuconfig: kernel612_prepare
+	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		O=$(KERNEL_BUILD) menuconfig
+
+#----------------------------------------------------------------
+# Clean
+#----------------------------------------------------------------
+kernel612_clean:
+	$(MAKE) -C $(HI_KERNEL_DIR) O=$(KERNEL_BUILD) clean
+	rm -rf $(KERNEL_OUT)
+
+kernel612_distclean:
+	rm -rf $(KERNEL_BUILD) $(KERNEL_OUT)
+
+#----------------------------------------------------------------
+# Info
+#----------------------------------------------------------------
+kernel612_info:
+	@echo "SDK_DIR             = $(SDK_DIR)"
+	@echo "HI_KERNEL_DIR       = $(HI_KERNEL_DIR)"
+	@echo "HI_TOOLCHAIN_DIR    = $(HI_TOOLCHAIN_DIR)"
+	@echo "CROSS_COMPILE       = $(CROSS_COMPILE)"
+	@echo "KERNEL_BUILD        = $(KERNEL_BUILD)"
+	@echo "HI_OUT_DIR          = $(HI_OUT_DIR)"
+	@echo "DEFCONFIG           = $(HI_KERNEL_6_12_DEFCONFIG)"
+	@echo "DTB                 = $(HI_KERNEL_6_12_DTB)"
+	@echo "NPROCS              = $(NPROCS)"

@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include <errno.h>
 #include <pthread.h>
 #include "tvos_hal_common.h"
@@ -971,6 +973,14 @@ S32 vout_close_channel(struct _VOUT_DEVICE_S* pstVoutDev,
     VOUT_UNLOCK();
 
     /* no need closd DISPLAY0,DISPLAY1 and HDMI */
+
+    /* Opt in only with an independent, persistent display owner. */
+    if (getenv("HISI_KEEP_DISPLAY") && !strcmp(getenv("HISI_KEEP_DISPLAY"), "1"))
+    {
+        HI_UNF_HDMI_UnRegCallbackFunc(HI_UNF_HDMI_ID_0, &g_stCallbackFunc);
+        return SUCCESS;
+    }
+
 
     s32Ret = HI_UNF_DISP_Close(HI_UNF_DISPLAY0);
     if (SUCCESS != s32Ret)
@@ -2821,7 +2831,9 @@ S32 vout_window_queue_frame(struct _VOUT_DEVICE_S* pstVoutDev, const HANDLE hVou
 
     /* TVOS_FRAME_INFO to UNF_FRAME_INFO */
 #ifdef HI_4K_BYPASS
-    if ((pstFrameInfo->u32Width > VIDEO_WIDTH_1920) && (pstFrameInfo->u32Height > VIDEO_HEIGHT_1080))
+    /* OMX supplies linear NV12 pixels, not a legacy driver-frame descriptor. */
+    if ((!getenv("HISI_LINEAR_NV12") || strcmp(getenv("HISI_LINEAR_NV12"), "1")) &&
+        (pstFrameInfo->u32Width > VIDEO_WIDTH_1920) && (pstFrameInfo->u32Height > VIDEO_HEIGHT_1080))
     {
         HI_DRV_VIDEO_FRAME_S *pstDrvFrame = NULL;
         pstDrvFrame = (HI_DRV_VIDEO_FRAME_S*)vout_trans_phy_to_virtual(pstFrameInfo->stVideoFrameAddr[0].u32YAddr);
@@ -2903,7 +2915,9 @@ S32 vout_window_dequeue_frame(struct _VOUT_DEVICE_S* pstVoutDev,
     memcpy(&pstFrameInfo->stVideoFrameAddr[1], &stFrameinfo.stVideoFrameAddr[1], sizeof(VOUT_FRAME_ADDR_S));
 
 #ifdef HI_4K_BYPASS
-    if ((stFrameinfo.u32Width > VIDEO_WIDTH_1920) && (stFrameinfo.u32Height > VIDEO_HEIGHT_1080))
+    /* OMX supplies linear NV12 pixels, not a legacy driver-frame descriptor. */
+    if ((!getenv("HISI_LINEAR_NV12") || strcmp(getenv("HISI_LINEAR_NV12"), "1")) &&
+        (stFrameinfo.u32Width > VIDEO_WIDTH_1920) && (stFrameinfo.u32Height > VIDEO_HEIGHT_1080))
     {
 #ifdef HI_4K_BYPASS_FRC
         /*  gsm get dequeue phyaddress to free */

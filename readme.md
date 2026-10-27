@@ -75,3 +75,81 @@ emmc_partitions.xml  刷机分区配置文件
 
 
 `mkbootargs -s 64 -r bootargs.txt -o bootargs.bin`
+
+
+## Hi3798MV200/MV200M（ARM64）的 Docker 内核配置
+
+本工程当前 `cfg.mak` 使用 `CFG_HI_CPU_ARCH=arm64` 和
+`CFG_HI_KERNEL_CFG=hi3798mv200_defconfig`。MV100 的 ARM32 配置不能直接覆盖此配置。
+Docker 所需功能已添加到
+`source/kernel/linux-4.4.y.patch/arch/arm64/configs/hi3798mv200_defconfig`，
+并保留 HDMI framebuffer console 配置。
+
+启用的功能包括 cgroup v1 控制器（cpu/cpuset/cpuacct/memory/pids/devices/freezer/blkio）、
+namespaces、seccomp、POSIX mqueue、devtmpfs、多实例 devpts、OverlayFS、
+veth/bridge、IPv4/IPv6 iptables 和 NAT，以及 IPVS/VXLAN/macvlan/ipvlan。
+这些容器功能编入内核，无需另行加载对应模块。没有启用 swap 及 swap 限额统计。
+
+在 SDK 根目录重新编译：
+
+```bash
+source ./env.sh
+make linux -j4
+# 内核改变后，同步本次构建的模块，保留 rootbox 的其他文件
+cp -a out/hi3798mv200/hi3798mv2dmo/kmod/. out/hi3798mv200/hi3798mv2dmo/rootbox/kmod/
+make extfs
+```
+
+刷入配套产物：
+
+- `out/hi3798mv200/hi3798mv2dmo/image/emmc_image/hi_kernel.bin`
+- `out/hi3798mv200/hi3798mv2dmo/image/emmc_image/rootfs_436M.ext4`
+
+这里提供内核支持，rootfs 不包含 Docker 程序或 Docker 启动脚本。
+用户自行安装与 ARM64/Linux 4.4 兼容的 Docker、containerd、runc 及 iptables。
+不能仅根据内核配置推断任意新版运行时都兼容 Linux 4.4。
+
+启动 Docker 前，需要由用户空间挂载 cgroup v1 控制器和 `/dev/pts`，
+启用 IP forwarding；Docker 数据目录应放在空间充足的可写 ext4 分区，
+当前 436 MiB 根分区不适合存放容器镜像。
+本内核没有 `CONFIG_CGROUP_BPF`（较新内核的功能）；离线运行 Moby 的
+check-config.sh 时，其 cgroup hierarchy 检查反映编译主机，不能作为目标板验证结果。
+
+设备上可先检查：
+
+```sh
+uname -m                         # 应为 aarch64
+zcat /proc/config.gz | grep -E 'CONFIG_(CGROUPS|MEMCG|SECCOMP|OVERLAY_FS|VETH|BRIDGE)='
+cat /proc/cgroups
+cat /proc/mounts | grep cgroup
+```
+
+安装并启动 Docker 后验证：
+
+```sh
+docker info
+docker run --rm hello-world
+docker run --rm --memory=64m --cpus=0.5 busybox sh -c 'echo container-ok'
+```
+
+参考：[Docker 二进制安装要求](https://docs.docker.com/engine/install/binaries/)、
+[Moby 内核配置检查脚本](https://github.com/moby/moby/blob/v24.0.9/contrib/check-config.sh)。
+
+
+### 精简 eMMC 分区布局
+
+当前普通 eMMC 配置删除 deviceinfo/softwareinfo/loaderdb/loader/trustedcore
+五个未使用的分区（共 52 MiB），将这部分容量加入 rootfs：
+kernel 位于 14 MiB、大小 32 MiB；rootfs 位于 46 MiB、大小 436 MiB，
+对应 `/dev/mmcblk0p7`。rootfs 末尾仍为 482 MiB，others 起点不变。
+bootcmd 从 eMMC 扇区 `0x7000`（14 MiB / 512）读取 kernel。
+
+这是实际布局变更。须按新的 XML 配套刷入 bootargs.bin、hi_kernel.bin 和
+rootfs_436M.ext4；旧 rootfs 位于 98 MiB，不能原地套用新的启动参数。
+刷入新 rootfs 会覆盖旧根分区数据，请先备份。此布局仅用于当前未启用
+TEE/apploader 的普通 eMMC 配置，不适用于其他板型或 dongle 配置。
+
+
+`make extfs` 现在使用 Python 3 和 e2fsprogs (`e2fsck`) 检查 sparse ext4。
+SDK 旧版 make_ext4fs 在某些容量下生成的 inode 位图填充错误会在临时展开镜像上
+自动修复并重新输出 sparse 镜像；校验失败时不会复制新镜像到 emmc_image。

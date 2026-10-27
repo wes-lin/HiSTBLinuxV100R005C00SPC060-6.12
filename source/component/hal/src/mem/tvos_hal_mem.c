@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <pthread.h>
 #include <assert.h>
+#include <stdint.h>
 
 #include "tvos_hal_errno.h"
 #include "tvos_hal_common.h"
@@ -89,7 +90,7 @@ S32 tvos_mem_alloc(struct _MEM_DEVICE_S* pstDev,
 
     if (E_MEM_USEAGE_VES == eUsage)
     {
-        mem->phyaddr = (HI_U32)HI_MMZ_New(u32Size, 0, NULL, pszName);
+        mem->phyaddr = (HI_U32)(uintptr_t)HI_MMZ_New(u32Size, 0, NULL, pszName);
         if (0 == mem->phyaddr)
         {
             MEM_LOG_ERROR("New phyaddr failed!\n");
@@ -187,7 +188,7 @@ S32 tvos_mem_phy_addr(struct _MEM_DEVICE_S* pstDev,IN MEM_HANDLE hHandle, OUT vo
     HAL_MEM_CHK_PARA(HI_NULL == ppvPhyAddr);
 
     mem = (MEM_INFO_S *)hHandle;
-    *ppvPhyAddr = (void*)mem->phyaddr;
+    *ppvPhyAddr = (void*)(uintptr_t)mem->phyaddr;
 
     HAL_DEBUG_EXIT();
     return SUCCESS;
