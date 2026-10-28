@@ -1,3 +1,7 @@
+# HiSTB Linux 4.4 SDK
+
+当前分支：`4.4-hi3798mv200`。Debian、EmuELEC、构建产物和发布包按独立目录管理，见 [4.4 系统构建说明](docs/legacy-44-systems.md)。
+
 # Hi3798mv100 （Huawei ec6108v9 IPTV）Linux的编译 烧录 blog
 本文记录了为华为机顶盒EC6108v9c（海思Hi3798mv100芯片）编译内核、烧录uboot以及刷入Ubuntu 22.04 rootfs的过程。
 ## 基本环境

@@ -2,6 +2,8 @@
 out/
 build/
 dist/
+artifacts/
+releases/
 *.log
 .qmake.stash
 
@@ -11,10 +13,7 @@ __pycache__/
 
 # Kernel source trees (managed separately via patches)
 source/kernel/linux-4.4.y/
-source/kernel/linux-6.12.y/
 
-# Toolchains (binary, too large for git)
-tools/linux/toolchains/arm-gcc12-linux-gnueabihf/
 
 # Rootfs images (build artifacts)
 rootfs.img
