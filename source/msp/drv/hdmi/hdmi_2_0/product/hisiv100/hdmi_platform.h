@@ -1,3 +1,4 @@
+#include <linux/version.h>
 /******************************************************************************
 
   Copyright (C), 2014-2016, Hisilicon. Co., Ltd.
@@ -105,7 +106,11 @@ extern "C"{
 #define HDMI_KFREE(viraddr)    HI_KFREE(HI_ID_HDMI, viraddr)
 #define HDMI_VFREE(viraddr)    HI_VFREE(HI_ID_HDMI, viraddr)
 //#define HDMI_IO_MAP(phys_addr)      ioremap_nocache(phys_addr, 4)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HDMI_IO_MAP(phys_addr, len) (ioremap(phys_addr, len))
+#else
 #define HDMI_IO_MAP(phys_addr, len) (ioremap_nocache(phys_addr, len))
+#endif
 #define HDMI_IO_UNMAP(virt_addr)    if(virt_addr){iounmap(virt_addr);}
 #else
 

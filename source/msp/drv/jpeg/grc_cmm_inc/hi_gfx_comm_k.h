@@ -94,7 +94,16 @@ extern "C" {
 
 /** register mammap operate */
 /** CNcomment:¼Ä´æÆ÷Ó³Éä²Ù×÷ CNend */
+#ifdef __KERNEL__
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_GFX_REG_MAP(base, size) ioremap((base), (size))
+#else
 #define HI_GFX_REG_MAP(base, size)                       ioremap_nocache((base), (size))
+#endif
+#else
+#define HI_GFX_REG_MAP(base, size)                       ioremap_nocache((base), (size))
+#endif
 /** register unmap operate */
 /** CNcomment:¼Ä´æÆ÷ÄæÓ³Éä²Ù×÷ CNend */
 #define HI_GFX_REG_UNMAP(base)                           iounmap((HI_VOID*)(base))

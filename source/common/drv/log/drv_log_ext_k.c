@@ -10,6 +10,8 @@
 ***********************************************************************************/
 
 #include <linux/kernel.h>
+#include <linux/timekeeping.h>
+#include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/proc_fs.h>
@@ -334,10 +336,16 @@ static HI_S32 LOGPrintToBuf(const char *format, ...)
 
 static HI_U32 LOGGetTimeMs(HI_VOID)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return (HI_U32)div_u64(ktime_get_ns(), 1000000);
+#else
     struct timeval tv;
     do_gettimeofday(&tv);
     return (((HI_U32)tv.tv_sec)*1000 + ((HI_U32)tv.tv_usec)/1000);
+#endif
 }
+
+HI_S32 LOGAddModule(HI_PCHAR szProcName, HI_MOD_ID_E u32ItemID);
 
 HI_S32 LOGAddModule(HI_PCHAR szProcName, HI_MOD_ID_E u32ItemID)
 {
@@ -351,6 +359,8 @@ HI_S32 LOGAddModule(HI_PCHAR szProcName, HI_MOD_ID_E u32ItemID)
 
     return HI_SUCCESS;
 }
+
+HI_S32 LOGRemoveModule(HI_PCHAR szProcName, HI_MOD_ID_E u32ItemID);
 
 HI_S32 LOGRemoveModule(HI_PCHAR szProcName, HI_MOD_ID_E u32ItemID)
 {
@@ -422,6 +432,8 @@ static HI_U32 LOGPrintPosGet(HI_MOD_ID_E enModId)
 }
 
 #ifdef LOG_UDISK_SUPPORT
+HI_S32 LogUdiskSave(const HI_S8* pFileName, HI_S8* pData, HI_U32 u32DataLen);
+
 HI_S32 LogUdiskSave(const HI_S8* pFileName, HI_S8* pData, HI_U32 u32DataLen)
 {
     HI_S32 s32Ret = HI_FAILURE;
@@ -479,6 +491,8 @@ HI_S32 LogUdiskSave(const HI_S8* pFileName, HI_S8* pData, HI_U32 u32DataLen)
 
 static struct task_struct *log_udisk_task = NULL;
 
+int LogUdiskWriteThread(void* pArg);
+
 int LogUdiskWriteThread(void* pArg)
 {
     HI_U8 szBuf[700] = {0};
@@ -524,6 +538,8 @@ int LogUdiskWriteThread(void* pArg)
     return 0;
 }
 
+HI_S32 LogUdiskInit(const HI_U8* pDiskFolder);
+
 HI_S32 LogUdiskInit(const HI_U8* pDiskFolder)
 {
     int err;
@@ -551,6 +567,8 @@ HI_S32 LogUdiskInit(const HI_U8* pDiskFolder)
 
     return HI_SUCCESS;
 }
+
+HI_S32 LogUdiskExit(HI_VOID);
 
 HI_S32 LogUdiskExit(HI_VOID)
 {
@@ -1080,6 +1098,8 @@ HI_VOID HI_DRV_LOG_ConfgBufAddr(HI_U32 *addr)
 
     return;
 }
+
+HI_S32 LOG_GetLevel(HI_U32 enModId, HI_U8* u8Buf, HI_U32 u32Length);
 
 HI_S32 LOG_GetLevel(HI_U32 enModId, HI_U8* u8Buf, HI_U32 u32Length)
 {

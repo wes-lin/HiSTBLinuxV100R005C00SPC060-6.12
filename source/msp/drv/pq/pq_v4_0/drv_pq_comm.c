@@ -18,7 +18,11 @@
 #include "pq_hal_comm.h"
 #include "hi_drv_mem.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_PqMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_PqMutex);
+#endif
 
 #define DRV_PQ_LOCK()      \
     do{         \
@@ -294,11 +298,16 @@ HI_VOID PQ_COMM_SetOutputMode(PQ_OUTPUT_MODE_E enMode)
 HI_ULONG PQ_GetTimeUs(void)
 {
 #ifndef __PQ_PLATFORM_BOOT__
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return (HI_ULONG)div_u64(ktime_get_ns(), 1000);
+#else
     struct timeval stTime;
 
     do_gettimeofday(&stTime);
 
     return  (HI_ULONG)((stTime.tv_sec * 1000000LLU) + stTime.tv_usec);
+
+#endif
 
 #else
     return 0;

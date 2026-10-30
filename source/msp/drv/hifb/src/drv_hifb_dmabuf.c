@@ -34,6 +34,16 @@ Date                      Author                  Modification
 /***************************** Macro Definition **************************************************/
 
 /*************************** Structure Definition ************************************************/
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include "hi_drv_mmz.h"
+struct dma_buf *hifb_memblock_export(phys_addr_t phys_base, size_t size, int flags)
+{
+    if (phys_base > U32_MAX || !size || !IS_ALIGNED(phys_base, PAGE_SIZE) ||
+        !IS_ALIGNED(size, PAGE_SIZE))
+        return ERR_PTR(-EINVAL);
+    return HI_DRV_MMZ_ExportBuffer(phys_base, size, flags);
+}
+#else
 struct hifb_memblock_pdata{
     phys_addr_t phys_base;
     unsigned long size;
@@ -294,4 +304,5 @@ struct dma_buf *hifb_memblock_export(phys_addr_t phys_base, size_t size, int fla
 
     return pfbbuf;
 }
+#endif /* legacy exporter */
 #endif

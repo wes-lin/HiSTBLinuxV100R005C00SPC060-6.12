@@ -146,7 +146,7 @@ HI_S32 VPSS_RGME_DeInit(VPSS_RGME_S *pstRgme)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstRgme->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_Release(&(pstRgme->stTEEBuf));
 #endif
     }
@@ -434,7 +434,7 @@ HI_S32 VPSS_BLEND_DeInit(VPSS_BLEND_S *pstBlend)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstBlend->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_Release(&(pstBlend->stTEEBuf));
 #endif
     }

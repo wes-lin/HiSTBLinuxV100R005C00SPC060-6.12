@@ -143,10 +143,12 @@ void _mali_osk_bitmap_term(struct _mali_osk_bitmap *bitmap)
 
 	if (NULL != bitmap->lock) {
 		_mali_osk_spinlock_term(bitmap->lock);
+		bitmap->lock = NULL;
 	}
 
 	if (NULL != bitmap->table) {
 		kfree(bitmap->table);
+		bitmap->table = NULL;
 	}
 }
 

@@ -1,3 +1,5 @@
+#include <linux/sched/clock.h>
+#include <linux/version.h>
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -8,7 +10,6 @@
  * Version   Date         Author     DefectNum    Description
  * main\1
  ********************************************************************************/
-#include <asm/setup.h>
 #include <linux/interrupt.h>
 
 #include "hi_type.h"
@@ -1956,6 +1957,15 @@ static HI_VOID SndOpEnableMuteCtrl(SND_CARD_STATE_S* pCard)
     ADAC_TIANLAI_FastPowerEnable(HI_TRUE);     //enable fast power up
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static void snd_mute_disable_timer(struct timer_list *timer)
+{
+    SND_CARD_STATE_S *card = from_timer(card, timer, stMuteDisableTimer);
+
+    SndOpDisableMuteCtrl((HI_U8 *)card);
+}
+#endif
+
 static HI_S32 SndMuteCtrlInit(SND_CARD_STATE_S* pCard, HI_BOOL bResume)
 {
     HI_S32 s32Ret = HI_SUCCESS;
@@ -1982,9 +1992,13 @@ static HI_S32 SndMuteCtrlInit(SND_CARD_STATE_S* pCard, HI_BOOL bResume)
         return s32Ret;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    timer_setup(&pCard->stMuteDisableTimer, snd_mute_disable_timer, 0);
+#else
     init_timer(&pCard->stMuteDisableTimer);
     pCard->stMuteDisableTimer.function = (HI_VOID*)SndOpDisableMuteCtrl;
     pCard->stMuteDisableTimer.data = (HI_U8*)pCard - (HI_U8*)(HI_NULL);
+#endif
     pCard->stMuteDisableTimer.expires = (jiffies + msecs_to_jiffies(AO_SND_MUTE_DISABLE_TIMEMS_RESUME));
     add_timer(&pCard->stMuteDisableTimer);
 

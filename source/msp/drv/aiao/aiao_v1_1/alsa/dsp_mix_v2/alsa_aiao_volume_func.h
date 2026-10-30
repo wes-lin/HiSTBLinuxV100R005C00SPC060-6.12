@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -19,7 +20,7 @@ extern "C" {
 
 
 
-int hiaudio_volume_register(struct snd_soc_codec *codec);
+int hiaudio_volume_register(struct AIAO_CODEC *codec);
 void hiaudio_volume_unregister(void);
 
 

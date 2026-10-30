@@ -1,3 +1,5 @@
+#include <linux/version.h>
+#include <linux/timekeeping.h>
 /******************************************************************************
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
 ******************************************************************************
@@ -103,6 +105,13 @@ void vdp_k_fclose(struct file *filp)
 
 int vdp_k_fread(char *buf, unsigned int len, struct file *filp)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (!filp || !buf)
+        return -ENOENT;
+    if (!(filp->f_mode & FMODE_READ))
+        return -EACCES;
+    return kernel_read(filp, buf, len, &filp->f_pos);
+#else
     int readlen;
     mm_segment_t oldfs;
 
@@ -121,10 +130,18 @@ int vdp_k_fread(char *buf, unsigned int len, struct file *filp)
     set_fs(oldfs);
 
     return readlen;
+#endif
 }
 
 int vdp_k_fwrite(char *buf, int len, struct file *filp)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (!filp || !buf)
+        return -ENOENT;
+    if (!(filp->f_mode & FMODE_WRITE))
+        return -EACCES;
+    return kernel_write(filp, buf, len, &filp->f_pos);
+#else
     int writelen;
     mm_segment_t oldfs;
 
@@ -140,6 +157,7 @@ int vdp_k_fwrite(char *buf, int len, struct file *filp)
     set_fs(oldfs);
 
     return writelen;
+#endif
 }
 
 static  HI_U32 Caculate_frame_size( HI_U32 y_stride,
@@ -364,7 +382,11 @@ HI_S32 vdp_DebugSaveYUVImg(HI_DRV_VIDEO_FRAME_S *pstCurFrame, HI_CHAR *buffer, H
     int i,j;
     struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
     time_to_tm(get_seconds(), 0, &now);
+#endif
 
     i = 0;
     j = 0;

@@ -85,7 +85,7 @@ void mali_core_scaling_init(int num_pp_cores)
 
 void mali_core_scaling_term(void)
 {
-    flush_scheduled_work();
+    flush_work(&wq_work);
 }
 
 void mali_init_pp_scale_cores(unsigned int num)

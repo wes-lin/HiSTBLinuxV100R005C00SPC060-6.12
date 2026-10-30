@@ -1,3 +1,10 @@
+#include <linux/uaccess.h>
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
+#include <linux/version.h>
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -9,7 +16,6 @@
  * main\1
  ********************************************************************************/
 
-#include <asm/setup.h>
 #include <linux/interrupt.h>
 
 #include "hi_type.h"
@@ -45,7 +51,11 @@ extern "C" {
 
 #define HI_AI_DRV_SUSPEND_SUPPORT
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_AIMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_AIMutex);
+#endif
 
 #ifdef HI_PROC_SUPPORT
 static HI_S32 AI_RegProc(HI_U32 u32Ai);
@@ -1763,6 +1773,7 @@ HI_S32 AI_WriteProc(HI_U32 u32Ai, AI_CMD_CTRL_E enCmd)
 {
     static struct task_struct* g_pstAiSaveThread = HI_NULL;
     HI_CHAR szPath[AI_PATH_NAME_MAXLEN + AI_FILE_NAME_MAXLEN] = {0};
+    HI_CHAR storePath[sizeof(szPath)] = {0};
     struct tm now;
 
     AI_CHN_STATE_S* state = g_stAIDrv.apAiState[u32Ai & AI_CHNID_MASK];
@@ -1770,14 +1781,18 @@ HI_S32 AI_WriteProc(HI_U32 u32Ai, AI_CMD_CTRL_E enCmd)
 
     if (AI_CMD_CTRL_START == enCmd && AI_CMD_CTRL_STOP == state->enSaveState)
     {
-        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(szPath, AI_PATH_NAME_MAXLEN))
+        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(storePath, AI_PATH_NAME_MAXLEN))
         {
             HI_ERR_AI("get store path failed\n");
             return HI_FAILURE;
         }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
-        snprintf(szPath, sizeof(szPath), "%s/ai%d_%02u_%02u_%02u.pcm", szPath, u32Ai, now.tm_hour, now.tm_min, now.tm_sec);
+        snprintf(szPath, sizeof(szPath), "%s/ai%d_%02u_%02u_%02u.pcm", storePath, u32Ai, now.tm_hour, now.tm_min, now.tm_sec);
         state->fileHandle = HI_DRV_FILE_Open(szPath, 1);
         if (!state->fileHandle)
         {

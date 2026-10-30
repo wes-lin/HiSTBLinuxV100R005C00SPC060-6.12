@@ -1,3 +1,4 @@
+#include <linux/version.h>
 /******************************************************************************
 
   Copyright (C), 2014-2016, Hisilicon Tech. Co., Ltd.
@@ -210,6 +211,14 @@ static void Debugfclose(struct file *filp)
 
 static int Debugfread(char *buf, unsigned int len, struct file *filp)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    loff_t pos = 0;
+    if (!filp || !buf)
+        return -ENOENT;
+    if (!(filp->f_mode & FMODE_READ))
+        return -EACCES;
+    return kernel_read(filp, buf, len, &pos);
+#else
     int readlen;
     mm_segment_t oldfs;
     loff_t pos;
@@ -228,12 +237,21 @@ static int Debugfread(char *buf, unsigned int len, struct file *filp)
     set_fs(oldfs);
 
     return readlen;
+#endif
 }
 
 #if defined (HDMI_SUPPORT_LOGIC_SILICON)
 
 static int Debugfwrite(char *buf, unsigned int len, struct file *filp)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    loff_t pos = 0;
+    if (!filp || !buf)
+        return -ENOENT;
+    if (!(filp->f_mode & FMODE_WRITE))
+        return -EACCES;
+    return kernel_write(filp, buf, len, &pos);
+#else
     int writelen;
     mm_segment_t oldfs;
     loff_t pos;
@@ -251,6 +269,7 @@ static int Debugfwrite(char *buf, unsigned int len, struct file *filp)
     set_fs(oldfs);
 
     return writelen;
+#endif
 }
 
 static HI_S32 DebugSnprintf(HI_CHAR *pszStr, HI_SIZE_T ulLen, const HI_CHAR *pszFormat, ...)

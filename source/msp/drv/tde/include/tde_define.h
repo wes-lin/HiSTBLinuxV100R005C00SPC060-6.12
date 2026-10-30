@@ -24,7 +24,7 @@ Date                     Author           Modification
 
 /*********************************add include here**********************************************/
 #ifndef HI_BUILD_IN_BOOT
-	#include <asm/uaccess.h>
+	#include <linux/uaccess.h>
 	#include <linux/time.h>
 	#include <linux/mm.h>
 	#include <linux/hardirq.h>
@@ -109,7 +109,7 @@ extern HI_U32 g_u32TdeTmpBuf;
 
 /*若定义该宏，表明tde内部映射mmz内存时使用cach方式，并在subjob时flush tde的节点内存，以便使硬件能正确访问
  若不定义该宏，表面tde内部映射mmz内存时使用nocach方式，可能造成cpu访问率下降*/
-#ifndef HI_BUILD_IN_BOOT
+#if !defined(HI_BUILD_IN_BOOT) && !defined(HI_MEDIA_PHYSICAL)
 #define TDE_CACH_STRATEGY
 #endif
 //#define TDE_TIME_COUNT

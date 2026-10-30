@@ -1,3 +1,4 @@
+#include "hi_drv_compat.h"
 /******************************************************************************
 
   Copyright (C), 2013-2014, Hisilicon Tech. Co., Ltd.
@@ -579,6 +580,8 @@ out:
 }
 
 
+UMP_DIR_S * PROC_AddDir(const HI_CHAR* pszName, const HI_CHAR* pszParent, struct file *pstFile);
+
 UMP_DIR_S * PROC_AddDir(const HI_CHAR* pszName, const HI_CHAR* pszParent, struct file *pstFile)
 {
     UMP_DIR_S * pstDir;
@@ -641,6 +644,8 @@ UMP_DIR_S * PROC_AddDir(const HI_CHAR* pszName, const HI_CHAR* pszParent, struct
     return HI_NULL;
 }
 
+HI_S32 PROC_RemoveDir(UMP_DIR_S * pstDir);
+
 HI_S32 PROC_RemoveDir(UMP_DIR_S * pstDir)
 {
     /* Check parameter */
@@ -671,6 +676,8 @@ HI_S32 PROC_RemoveDir(UMP_DIR_S * pstDir)
     return HI_SUCCESS;
 }
 
+HI_S32 PROC_RemoveDirByName(const HI_CHAR* pszName);
+
 HI_S32 PROC_RemoveDirByName(const HI_CHAR* pszName)
 {
     HI_CHAR aszDir[MAX_PROC_NAME_LEN+12];
@@ -696,6 +703,8 @@ HI_S32 PROC_RemoveDirByName(const HI_CHAR* pszName)
 
     return PROC_RemoveDir(pstDir);
 }
+
+UMP_DIR_S * PROC_AddPrivateDir(const HI_CHAR* pszName, struct proc_dir_entry *pstEntry);
 
 UMP_DIR_S * PROC_AddPrivateDir(const HI_CHAR* pszName, struct proc_dir_entry *pstEntry)
 {
@@ -741,6 +750,8 @@ out:
     return HI_NULL;
 }
 
+HI_S32 PROC_RemovePrivateDir(const HI_CHAR* pszName);
+
 HI_S32 PROC_RemovePrivateDir(const HI_CHAR* pszName)
 {
     UMP_DIR_S * pstDir = HI_NULL;
@@ -768,7 +779,9 @@ HI_S32 PROC_RemovePrivateDir(const HI_CHAR* pszName)
     return HI_SUCCESS;
 }
 
-static struct file_operations ump_seq_fops;
+static HI_PROC_OPS ump_seq_fops;
+
+UMP_ENTRY_S* PROC_AddEntry(const HI_DRV_USRMODEPROC_ENTRY_S* pstParam, HI_BOOL bUsrMode);
 
 UMP_ENTRY_S* PROC_AddEntry(const HI_DRV_USRMODEPROC_ENTRY_S* pstParam, HI_BOOL bUsrMode)
 {
@@ -793,7 +806,7 @@ UMP_ENTRY_S* PROC_AddEntry(const HI_DRV_USRMODEPROC_ENTRY_S* pstParam, HI_BOOL b
     /* Make parent directory name */
     if (0 == strlen(pstParam->aszParent))
     {
-        strlcpy(aszDir, "hisi", sizeof(aszDir) - 1);
+        memcpy(aszDir, "hisi", sizeof("hisi"));
     }
     else
     {
@@ -905,6 +918,8 @@ HI_VOID PROC_RemoveEntry(UMP_DIR_S *pstDir, UMP_ENTRY_S * pstEntry)
     return;
 }
 
+HI_S32 PROC_RemoveEntryByName(const HI_CHAR* pszName, const HI_CHAR* pszParent);
+
 HI_S32 PROC_RemoveEntryByName(const HI_CHAR* pszName, const HI_CHAR* pszParent)
 {
     UMP_ENTRY_S * pstEntry = HI_NULL;
@@ -926,7 +941,7 @@ HI_S32 PROC_RemoveEntryByName(const HI_CHAR* pszName, const HI_CHAR* pszParent)
     /* Make parent directory name */
     if (0 == strlen(pszParent))
     {
-        strlcpy(aszDir, "hisi", sizeof(aszDir) - 1);
+        memcpy(aszDir, "hisi", sizeof("hisi"));
     }
     else
     {
@@ -978,13 +993,16 @@ HI_VOID PROC_RemoveDirForcibly(UMP_DIR_S *pstDir)
     PROC_RemoveDir(pstDir);
 }
 
-static struct file_operations ump_seq_fops = {
-        .open = ump_seq_open,
-        .read = seq_read,
-        .write   = ump_seq_write,
-        .llseek = seq_lseek,
-        .release = ump_seq_release,
+static HI_PROC_OPS ump_seq_fops = {
+        .HI_PROC_OPEN = ump_seq_open,
+        .HI_PROC_READ = seq_read,
+        .HI_PROC_WRITE   = ump_seq_write,
+        .HI_PROC_LSEEK = seq_lseek,
+        .HI_PROC_RELEASE = ump_seq_release,
 };
+
+long hi_usrmodeproc_ioctl(struct file *file,
+                unsigned int cmd, unsigned long arg);
 
 long hi_usrmodeproc_ioctl(struct file *file,
                 unsigned int cmd, unsigned long arg)

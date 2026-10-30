@@ -1,3 +1,13 @@
+#if defined(__KERNEL__)
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define VDP_IOREMAP ioremap
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
 //**********************************************************************
 //
 // Copyright(c)2008,Hisilicon Technologies Co.,Ltd
@@ -87,7 +97,7 @@ HI_S32 VDP_DRV_IoRemap(HI_U32 u32Phy, HI_U32 u32Size, HI_U32 **pu32VirtualAddr)
 
 #if (VDP_CBB_FPGA &&  !defined(__DISP_PLATFORM_BOOT__))
 
-    *pu32VirtualAddr = ioremap_nocache(u32Phy, u32Size);
+    *pu32VirtualAddr = VDP_IOREMAP(u32Phy, u32Size);
     if (HI_NULL == *pu32VirtualAddr)
     {
         return HI_FAILURE;

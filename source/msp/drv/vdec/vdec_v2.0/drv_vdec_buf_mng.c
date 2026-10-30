@@ -19,6 +19,7 @@
 
 /* Sys headers */
 #include <linux/list.h>
+#include <linux/version.h>
 
 /* Common headers */
 #include "hi_kernel_adapt.h"
@@ -31,6 +32,22 @@
 #include "hi_drv_sys.h"
 /* Local headers */
 #include "drv_vdec_buf_mng.h"
+
+static ssize_t vdec_dump_write(struct file *file, const void *buf,
+                               size_t len, loff_t *pos)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return kernel_write(file, buf, len, pos);
+#else
+    mm_segment_t oldfs = get_fs();
+    ssize_t ret;
+
+    set_fs(KERNEL_DS);
+    ret = vfs_write(file, buf, len, pos);
+    set_fs(oldfs);
+    return ret;
+#endif
+}
 
 #ifdef __cplusplus
 #if __cplusplus
@@ -329,10 +346,10 @@ HI_S32 HI_DRV_VDEC_AllocAndMap(const char *bufname, char *zone_name, HI_U32 size
 {
     HI_S32 s32Ret = HI_SUCCESS;
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
     memset(&stMMZBuf, 0, sizeof(MMZ_BUFFER_S));
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
     memset(&stSMMUBuf, 0, sizeof(SMMU_BUFFER_S));
 #endif
 
@@ -341,6 +358,11 @@ HI_S32 HI_DRV_VDEC_AllocAndMap(const char *bufname, char *zone_name, HI_U32 size
     BUFMNG_ASSERT_RETURN(size > 0, HI_FAILURE);
 
 #ifndef HI_SMMU_SUPPORT
+#ifdef HI_MEDIA_PHYSICAL
+    /* The physical test board has one DT-owned default pool. */
+    if (zone_name && !strcmp(zone_name, "VDEC"))
+        zone_name = HI_NULL;
+#endif
     s32Ret = HI_DRV_MMZ_AllocAndMap(bufname, zone_name, size, align, &stMMZBuf);
 
     if (s32Ret == HI_SUCCESS)
@@ -366,9 +388,9 @@ HI_S32 HI_DRV_VDEC_AllocAndMap(const char *bufname, char *zone_name, HI_U32 size
 HI_VOID HI_DRV_VDEC_UnmapAndRelease(VDEC_BUFFER_S *psMBuf)
 {
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT(psMBuf != HI_NULL);
@@ -392,9 +414,9 @@ HI_S32 HI_DRV_VDEC_Alloc_TVP(const char *bufname, char *zone_name, HI_U32 size, 
 {
     HI_S32 s32Ret = HI_FAILURE;
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT_RETURN(bufname != HI_NULL, HI_FAILURE);
@@ -419,9 +441,9 @@ HI_S32 HI_DRV_VDEC_Alloc_TVP(const char *bufname, char *zone_name, HI_U32 size, 
 HI_VOID HI_DRV_VDEC_Release_TVP(VDEC_BUFFER_S *psMBuf)
 {
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT(psMBuf != HI_NULL);
@@ -444,10 +466,10 @@ HI_S32 HI_DRV_VDEC_Alloc(const char *bufname, char *zone_name, HI_U32 size, int 
 {
     HI_S32 s32Ret = HI_SUCCESS;
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
     memset(&stMMZBuf, 0, sizeof(MMZ_BUFFER_S));
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
     memset(&stSMMUBuf, 0, sizeof(SMMU_BUFFER_S));
 #endif
 
@@ -456,6 +478,11 @@ HI_S32 HI_DRV_VDEC_Alloc(const char *bufname, char *zone_name, HI_U32 size, int 
     BUFMNG_ASSERT_RETURN(size > 0, HI_FAILURE);
 
 #ifndef HI_SMMU_SUPPORT
+#ifdef HI_MEDIA_PHYSICAL
+    /* The physical test board has one DT-owned default pool. */
+    if (zone_name && !strcmp(zone_name, "VDEC"))
+        zone_name = HI_NULL;
+#endif
     s32Ret = HI_DRV_MMZ_Alloc(bufname, zone_name, size, align, &stMMZBuf);
 
     if (s32Ret == HI_SUCCESS)
@@ -479,13 +506,37 @@ HI_S32 HI_DRV_VDEC_Alloc(const char *bufname, char *zone_name, HI_U32 size, int 
 }
 
 
+#ifdef HI_MEDIA_PHYSICAL
+HI_S32 HI_DRV_VDEC_AllocPmv(HI_U32 size, VDEC_BUFFER_S *output)
+{
+    MMZ_BUFFER_S buffer = {0};
+    HI_S32 ret;
+
+    if (!output)
+        return HI_FAILURE;
+    memset(output, 0, sizeof(*output));
+    ret = HI_DRV_MMZ_AllocCached("VFMW_PMV_BUF", NULL, size, 0, &buffer);
+    if (ret != HI_SUCCESS)
+        return ret;
+    ret = HI_DRV_MMZ_MapCache(&buffer);
+    if (ret != HI_SUCCESS) {
+        HI_DRV_MMZ_Release(&buffer);
+        return ret;
+    }
+    output->u32StartPhyAddr = buffer.u32StartPhyAddr;
+    output->pu8StartVirAddr = buffer.pu8StartVirAddr;
+    output->u32Size = buffer.u32Size;
+    return HI_SUCCESS;
+}
+#endif
+
 HI_S32 HI_DRV_VDEC_MapCache(VDEC_BUFFER_S *psMBuf)
 {
     HI_S32 s32Ret = HI_SUCCESS;
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT_RETURN(psMBuf != HI_NULL, HI_FAILURE);
@@ -510,9 +561,9 @@ HI_S32 HI_DRV_VDEC_Map(VDEC_BUFFER_S *psMBuf)
 {
     HI_S32 s32Ret = HI_SUCCESS;
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT_RETURN(psMBuf != HI_NULL, HI_FAILURE);
@@ -535,9 +586,9 @@ HI_S32 HI_DRV_VDEC_Map(VDEC_BUFFER_S *psMBuf)
 HI_VOID HI_DRV_VDEC_Unmap(VDEC_BUFFER_S *psMBuf)
 {
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT(psMBuf != HI_NULL);
@@ -558,9 +609,9 @@ HI_VOID HI_DRV_VDEC_Unmap(VDEC_BUFFER_S *psMBuf)
 HI_VOID HI_DRV_VDEC_Release(VDEC_BUFFER_S *psMBuf)
 {
 #ifndef HI_SMMU_SUPPORT
-    MMZ_BUFFER_S stMMZBuf;
+    MMZ_BUFFER_S stMMZBuf = {0};
 #else
-    SMMU_BUFFER_S stSMMUBuf;
+    SMMU_BUFFER_S stSMMUBuf = {0};
 #endif
 
     BUFMNG_ASSERT(psMBuf != HI_NULL);
@@ -1866,7 +1917,6 @@ HI_S32 BUFMNG_CloseFile(HI_S32 Handle, HI_S8 Flag)
 HI_S32 BUFMNG_SaveRaw(HI_S32 Handle, HI_S8 *Addr, HI_S32 Length)
 {
     HI_S32 len = 0;
-    mm_segment_t oldfs;
 
     BUFMNG_LOCK(stRawSem);
 
@@ -1876,16 +1926,13 @@ HI_S32 BUFMNG_SaveRaw(HI_S32 Handle, HI_S8 *Addr, HI_S32 Length)
         return HI_FAILURE;
     }
 
-    oldfs = get_fs();
-    set_fs(KERNEL_DS);
-    len = vfs_write(VdecSaveRawFile, Addr, Length, &VdecSaveRawFile->f_pos);
+    len = vdec_dump_write(VdecSaveRawFile, Addr, Length, &VdecSaveRawFile->f_pos);
 
     if (len != Length)
     {
         HI_ERR_BUFMNG("Save Raw Error return :%d,length :%d", len, Length);
         {
             vfs_fsync(VdecSaveRawFile, 0);
-            set_fs(oldfs);
             filp_close(VdecSaveRawFile, HI_NULL);
             HI_ERR_BUFMNG("Close RAW file of inst%d.\n", VdecRawChanNum);
             VdecSaveRawFile = HI_NULL;
@@ -1895,7 +1942,6 @@ HI_S32 BUFMNG_SaveRaw(HI_S32 Handle, HI_S8 *Addr, HI_S32 Length)
         }
     }
 
-    set_fs(oldfs);
 
     BUFMNG_UNLOCK(stRawSem);
 
@@ -1909,7 +1955,6 @@ HI_S32 BUFMNG_SaveRPU(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame)
     HI_S32 Length = 0;
     VDEC_BUFFER_S stMBuf = {0};
     HI_S32 len = 0;
-    mm_segment_t oldfs;
 
     BUFMNG_LOCK(stRPUSem);
 
@@ -1933,16 +1978,13 @@ HI_S32 BUFMNG_SaveRPU(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame)
     Addr = stMBuf.pu8StartVirAddr;
     Length = stMBuf.u32Size;
 
-    oldfs = get_fs();
-    set_fs(KERNEL_DS);
-    len = vfs_write(g_VdecSaveRPUFile, Addr, Length, &g_VdecSaveRPUFile->f_pos);
+    len = vdec_dump_write(g_VdecSaveRPUFile, Addr, Length, &g_VdecSaveRPUFile->f_pos);
 
     if (Length != len)
     {
         HI_ERR_BUFMNG("Save Rpu Error return :%d,length :%d", len, Length);
         {
             vfs_fsync(g_VdecSaveRPUFile, 0);
-            set_fs(oldfs);
             filp_close(g_VdecSaveRPUFile, HI_NULL);
             HI_ERR_BUFMNG("Close RPU file of inst%d.\n", g_VdecRPUChanNum);
             g_VdecSaveRPUFile = HI_NULL;
@@ -1954,7 +1996,6 @@ HI_S32 BUFMNG_SaveRPU(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame)
         }
     }
 
-    set_fs(oldfs);
 
     BUFMNG_UNLOCK(stRPUSem);
     HI_DRV_VDEC_Unmap(&stMBuf);
@@ -2214,7 +2255,7 @@ HI_U32 GetFrameBuffer(HI_DRV_VIDEO_FRAME_S *pstFrame,
 
 }
 
-HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr, mm_segment_t oldfs)
+HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr)
 {
     HI_U32 i, j;
     HI_S32 len = 0;
@@ -2225,7 +2266,6 @@ HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr,
         if (YUV_Array == HI_NULL)
         {
             vfs_fsync(VdecSaveYuvFile, 0);
-            set_fs(oldfs);
             filp_close(VdecSaveYuvFile, HI_NULL);
             VdecSaveYuvFile = HI_NULL;
             VdecYuvChanNum = -1;
@@ -2241,7 +2281,7 @@ HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr,
     //Stride = pstFrame->stBufAddr[0].u32Stride_Y;
     for (i = 0; i < pstFrame->u32Height; i++)
     {
-        len = vfs_write(VdecSaveYuvFile, Y_Addr, pstFrame->u32Width, &VdecSaveYuvFile->f_pos);
+        len = vdec_dump_write(VdecSaveYuvFile, Y_Addr, pstFrame->u32Width, &VdecSaveYuvFile->f_pos);
 
         if (len < pstFrame->u32Width)
         {
@@ -2262,7 +2302,7 @@ HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr,
         C_Addr += pstFrame->stBufAddr[0].u32Stride_C;
     }
 
-    len = vfs_write(VdecSaveYuvFile, U_Array,
+    len = vdec_dump_write(VdecSaveYuvFile, U_Array,
           pstFrame->u32Height * pstFrame->u32Width / 4, &VdecSaveYuvFile->f_pos);
 
     if (len != pstFrame->u32Height * pstFrame->u32Width / 4)
@@ -2270,7 +2310,7 @@ HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr,
         HI_ERR_BUFMNG("%s write u failed.\n", __func__);
     }
 
-    len = vfs_write(VdecSaveYuvFile, V_Array,
+    len = vdec_dump_write(VdecSaveYuvFile, V_Array,
           pstFrame->u32Height * pstFrame->u32Width / 4, &VdecSaveYuvFile->f_pos);
 
     if (len != pstFrame->u32Height * pstFrame->u32Width / 4)
@@ -2278,24 +2318,22 @@ HI_S32 SaveYuvNV21(HI_DRV_VIDEO_FRAME_S *pstFrame, HI_U8 *Y_Addr, HI_U8 *C_Addr,
         HI_ERR_BUFMNG("%s write v failed.\n", __func__);
     }
 
-    set_fs(oldfs);
 
     HI_ERR_BUFMNG("Saving 2D YUV(%dx%d)...\n", pstFrame->u32Width, pstFrame->u32Height);
 
     return len;
 }
 
-HI_S32 WriteFile(HI_U8 *Array, HI_U32 Size, mm_segment_t oldfs, HI_BOOL bVcmpFlag)
+HI_S32 WriteFile(HI_U8 *Array, HI_U32 Size, HI_BOOL bVcmpFlag)
 {
     HI_S32 len = 0;
 
-    len = vfs_write(VdecSaveYuvFile, Array, Size, &VdecSaveYuvFile->f_pos);
+    len = vdec_dump_write(VdecSaveYuvFile, Array, Size, &VdecSaveYuvFile->f_pos);
     if (len != Size)
     {
         HI_ERR_BUFMNG("%s write Array failed.len : %d,W*H :%d\n", __func__, len, Size);
         {
             vfs_fsync(VdecSaveYuvFile, 0);
-            set_fs(oldfs);
             filp_close(VdecSaveYuvFile, HI_NULL);
             HI_ERR_BUFMNG("Close yuv file of inst%d.\n", VdecYuvChanNum);
             VdecSaveYuvFile = HI_NULL;
@@ -2512,8 +2550,7 @@ static HI_VOID ConvertUVPIXForNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
 static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
                                  HI_U8 *Y_Addr,
                                  HI_U8 *C_Addr,
-                                 VDEC_BUFFER_S *pstFrmBuf,
-                                 mm_segment_t oldfs)
+                                 VDEC_BUFFER_S *pstFrmBuf)
 {
     HI_S32 len = 0;
     HI_U32 WriteSize;
@@ -2528,7 +2565,6 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
         if (YUV_Array == HI_NULL)
         {
             vfs_fsync(VdecSaveYuvFile, 0);
-            set_fs(oldfs);
             filp_close(VdecSaveYuvFile, HI_NULL);
             VdecSaveYuvFile = HI_NULL;
             VdecYuvChanNum = -1;
@@ -2552,7 +2588,7 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
 
     if (pstFrame->enBitWidth == HI_DRV_PIXEL_BITWIDTH_10BIT)
     {
-        len = WriteFile(YUV_Array, pstFrame->u32Width * pstFrame->u32Height * 2, oldfs, HI_FALSE);
+        len = WriteFile(YUV_Array, pstFrame->u32Width * pstFrame->u32Height * 2, HI_FALSE);
         if (len < 0)
         {
             return;
@@ -2560,7 +2596,7 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
     }
     else
     {
-        len = WriteFile(YUV_Array, pstFrame->u32Width * pstFrame->u32Height, oldfs, HI_FALSE);
+        len = WriteFile(YUV_Array, pstFrame->u32Width * pstFrame->u32Height, HI_FALSE);
         if (len < 0)
         {
             return;
@@ -2571,13 +2607,13 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
 
     if (pstFrame->enBitWidth == HI_DRV_PIXEL_BITWIDTH_10BIT)
     {
-        len = WriteFile(U_Array, pstFrame->u32Width * pstFrame->u32Height / 2, oldfs, HI_FALSE);
+        len = WriteFile(U_Array, pstFrame->u32Width * pstFrame->u32Height / 2, HI_FALSE);
         if (len < 0)
         {
             return;
         }
 
-        len = WriteFile(V_Array, pstFrame->u32Width * pstFrame->u32Height / 2, oldfs, HI_FALSE);
+        len = WriteFile(V_Array, pstFrame->u32Width * pstFrame->u32Height / 2, HI_FALSE);
         if (len < 0)
         {
             return;
@@ -2585,13 +2621,13 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
     }
     else
     {
-        len = WriteFile(U_Array, pstFrame->u32Width * pstFrame->u32Height / 4, oldfs, HI_FALSE);
+        len = WriteFile(U_Array, pstFrame->u32Width * pstFrame->u32Height / 4, HI_FALSE);
         if (len < 0)
         {
             return;
         }
 
-        len = WriteFile(V_Array, pstFrame->u32Width * pstFrame->u32Height / 4, oldfs, HI_FALSE);
+        len = WriteFile(V_Array, pstFrame->u32Width * pstFrame->u32Height / 4, HI_FALSE);
         if (len < 0)
         {
             return;
@@ -2607,8 +2643,7 @@ static HI_VOID SaveYUVNV21TileCmpOff(HI_DRV_VIDEO_FRAME_S *pstFrame,
 static HI_VOID SaveYUVNV21TileCmpOn(HI_DRV_VIDEO_FRAME_S *pstFrame,
                                     HI_U8 *Y_Addr,
                                     HI_U8 *C_Addr,
-                                    VDEC_BUFFER_S *pstFrmBuf,
-                                    mm_segment_t oldfs)
+                                    VDEC_BUFFER_S *pstFrmBuf)
 {
     HI_S32 len = 0;
     HI_U32 Stride = 0;
@@ -2675,14 +2710,14 @@ static HI_VOID SaveYUVNV21TileCmpOn(HI_DRV_VIDEO_FRAME_S *pstFrame,
                   Width, Height, Stride, PicStructure, ChromaIdc, YuvBitDepth, CurBitDepth, YuvCmpEn, head_stride, head_inf_size);
 
     WriteSize = 32;
-    len = WriteFile(u8PicInfo, WriteSize, oldfs, HI_TRUE);
+    len = WriteFile(u8PicInfo, WriteSize, HI_TRUE);
     if (len < 0)
     {
         return;
     }
 
     WriteSize = head_inf_size + (Stride / 16) * (((Height + 63) / 64) * 64);
-    len = WriteFile(Y_Addr, WriteSize, oldfs, HI_TRUE);
+    len = WriteFile(Y_Addr, WriteSize, HI_TRUE);
     if (len < 0)
     {
         HI_ERR_VDEC("[%s %d]\n", __func__, __LINE__);
@@ -2690,7 +2725,7 @@ static HI_VOID SaveYUVNV21TileCmpOn(HI_DRV_VIDEO_FRAME_S *pstFrame,
     }
 
     WriteSize = head_inf_size / 2 + (Stride / 16) * (((Height + 63) / 64) * 64) / 2;
-    len = WriteFile(C_Addr, WriteSize, oldfs, HI_TRUE);
+    len = WriteFile(C_Addr, WriteSize, HI_TRUE);
     if (len < 0)
     {
         HI_ERR_VDEC("[%s %d]\n", __func__, __LINE__);
@@ -2709,7 +2744,7 @@ static HI_VOID SaveYUVNV21TileCmpOn(HI_DRV_VIDEO_FRAME_S *pstFrame,
         Caddress_2b = Yaddress_2b + UVOffset_2b;
         WriteSize = (Stride / 16 / 4) * (((Height + 63) / 64) * 64);
 
-        len = WriteFile(Yaddress_2b, WriteSize, oldfs, HI_TRUE);
+        len = WriteFile(Yaddress_2b, WriteSize, HI_TRUE);
         if (len < 0)
         {
             HI_ERR_VDEC("[%s %d]\n", __func__, __LINE__);
@@ -2717,7 +2752,7 @@ static HI_VOID SaveYUVNV21TileCmpOn(HI_DRV_VIDEO_FRAME_S *pstFrame,
         }
 
         WriteSize = (Stride / 16 / 4) * (((Height + 63) / 64) * 64) / 2;
-        len = WriteFile(Caddress_2b, WriteSize, oldfs, HI_TRUE);
+        len = WriteFile(Caddress_2b, WriteSize, HI_TRUE);
         if (len < 0)
         {
             HI_ERR_VDEC("[%s %d]\n", __func__, __LINE__);
@@ -2735,7 +2770,6 @@ HI_S32 BUFMNG_SaveYuv(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame, HI_UNF_VCOD
     HI_U8 *Y_Addr = HI_NULL;
     HI_U8 *C_Addr = HI_NULL;
     VDEC_BUFFER_S stFrmBuf = {0};
-    mm_segment_t oldfs;
 
     if (bSaveoneyuv && u32SaveCnt > 0)
     {
@@ -2762,12 +2796,10 @@ HI_S32 BUFMNG_SaveYuv(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame, HI_UNF_VCOD
         return HI_FAILURE;
     }
 
-    oldfs = get_fs();
-    set_fs(KERNEL_DS);
 
     if (pstFrame->ePixFormat == HI_DRV_PIX_FMT_NV21)
     {
-        len = SaveYuvNV21(pstFrame, Y_Addr, C_Addr, oldfs);
+        len = SaveYuvNV21(pstFrame, Y_Addr, C_Addr);
         if (len < 0)
         {
             goto EXIT;
@@ -2779,14 +2811,13 @@ HI_S32 BUFMNG_SaveYuv(HI_S32 Handle, HI_DRV_VIDEO_FRAME_S *pstFrame, HI_UNF_VCOD
 
         if (!bVcmpFlag)
         {
-            SaveYUVNV21TileCmpOff(pstFrame, Y_Addr, C_Addr, &stFrmBuf, oldfs);
+            SaveYUVNV21TileCmpOff(pstFrame, Y_Addr, C_Addr, &stFrmBuf);
         }
         else
         {
-            SaveYUVNV21TileCmpOn(pstFrame, Y_Addr, C_Addr, &stFrmBuf, oldfs);
+            SaveYUVNV21TileCmpOn(pstFrame, Y_Addr, C_Addr, &stFrmBuf);
         }
 
-        set_fs(oldfs);
     }
 
     if (bSaveoneyuv)

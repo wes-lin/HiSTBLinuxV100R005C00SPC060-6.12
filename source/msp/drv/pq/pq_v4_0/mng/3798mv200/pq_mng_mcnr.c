@@ -21,8 +21,12 @@
 #include "pq_hal_mcnr.h"
 #include "pq_mng_mcnr.h"
 
+#ifndef MIN
 #define MIN(x, y) (((x) > (y)) ? (y) : (x))
+#endif
+#ifndef MAX
 #define MAX(x, y) (((x) > (y)) ? (x) : (y))
+#endif
 #define NR_CLIP3(low,high,x)  (MAX(MIN((high),(x)),(low)))
 
 #define NR_CLIP(x) (((x) < 0) ? 0 : (x))

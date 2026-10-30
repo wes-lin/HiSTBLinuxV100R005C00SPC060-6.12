@@ -412,6 +412,10 @@ tag format is version=1.0.0.0  fb=0x85000000,0x10000  baseparam=0x86000000,0x200
 *******************************************/
 HI_S32 PDM_GetTagBuf(HI_VOID)
 {
+#ifdef HI_MEDIA_COLD_BOOT
+    g_PdmGlobal.u32BufNum = 0;
+    return HI_SUCCESS;
+#else
     HI_CHAR PdmTag[512];
     HI_U32 PdmLen;
     HI_CHAR TmpBuf[32];
@@ -494,6 +498,7 @@ HI_S32 PDM_GetTagBuf(HI_VOID)
     }
 
     return HI_SUCCESS;
+#endif
 }
 
 HI_S32 HI_DRV_PDM_Init(HI_VOID)

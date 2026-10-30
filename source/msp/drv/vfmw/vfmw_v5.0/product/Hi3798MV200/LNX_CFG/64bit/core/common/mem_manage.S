@@ -459,7 +459,15 @@ MEM_AllocMemBlock:
 	mov	x2, 32
 	mov	w1, 0
 	mov	x0, x19
+#ifdef HI_MEDIA_PHYSICAL
+	/* This build allocates physical CMA memory, without an IOMMU mapping.
+	 * Normalize the record to MEM_CMA_CMA, so the existing mode-zero path
+	 * selects the physical bus address fields for downstream users.
+	 */
+	mov	w24, 0
+#else
 	ldr	w24, [x19, 28]
+#endif
 	ldr	x3, [x20, 96]
 	blr	x3
 	ldr	x3, [x20, 96]

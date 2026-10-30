@@ -71,7 +71,7 @@ int (*mali_gpu_reset_and_secure_mode_disable)(void) = NULL;
  */
 #define MALI_OSK_RESOURCE_DMA_LOCATION 26
 
-static _mali_osk_resource_t mali_osk_resource_bank[MALI_OSK_MAX_RESOURCE_NUMBER] = {
+static const _mali_osk_resource_t mali_osk_resource_template[MALI_OSK_MAX_RESOURCE_NUMBER] = {
 	{.description = "Mali_GP", .base = MALI_OFFSET_GP, .irq_name = "IRQGP",},
 	{.description = "Mali_GP_MMU", .base = MALI_OFFSET_GP_MMU, .irq_name = "IRQGPMMU",},
 	{.description = "Mali_PP0", .base = MALI_OFFSET_PP0, .irq_name = "IRQPP0",},
@@ -101,6 +101,8 @@ static _mali_osk_resource_t mali_osk_resource_bank[MALI_OSK_MAX_RESOURCE_NUMBER]
 	{.description = "Mali_DMA", .base = MALI_OFFSET_DMA,},
 };
 
+static _mali_osk_resource_t mali_osk_resource_bank[MALI_OSK_MAX_RESOURCE_NUMBER];
+
 static int _mali_osk_get_compatible_name(const char **out_string)
 {
 	struct device_node *node = mali_platform_device->dev.of_node;
@@ -114,9 +116,12 @@ _mali_osk_errcode_t _mali_osk_resource_initialize(void)
 {
 	mali_bool mali_is_450 = MALI_FALSE, mali_is_470 = MALI_FALSE;
 	int i, pp_core_num = 0, l2_core_num = 0;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 	struct resource *res;
+#endif
 	const char *compatible_name = NULL;
 
+	memcpy(mali_osk_resource_bank, mali_osk_resource_template, sizeof(mali_osk_resource_bank));
 	if (0 == _mali_osk_get_compatible_name(&compatible_name)) {
 		if (0 == strncmp(compatible_name, "arm,mali-450", strlen("arm,mali-450"))) {
 			mali_is_450 = MALI_TRUE;
@@ -128,12 +133,18 @@ _mali_osk_errcode_t _mali_osk_resource_initialize(void)
 	}
 
 	for (i = 0; i < MALI_OSK_RESOURCE_WITH_IRQ_NUMBER; i++) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		int irq = platform_get_irq_byname_optional(mali_platform_device, mali_osk_resource_bank[i].irq_name);
+		if (irq >= 0) mali_osk_resource_bank[i].irq = irq;
+		else mali_osk_resource_bank[i].base = MALI_OSK_INVALID_RESOURCE_ADDRESS;
+#else
 		res = platform_get_resource_byname(mali_platform_device, IORESOURCE_IRQ, mali_osk_resource_bank[i].irq_name);
 		if (res) {
 			mali_osk_resource_bank[i].irq = res->start;
 		} else {
 			mali_osk_resource_bank[i].base = MALI_OSK_INVALID_RESOURCE_ADDRESS;
 		}
+#endif
 	}
 
 	for (i = MALI_OSK_RESOURCE_PP_LOCATION_START; i <= MALI_OSK_RESOURCE_PP_LOCATION_END; i++) {
@@ -220,6 +231,15 @@ uintptr_t _mali_osk_resource_base_address(void)
 void _mali_osk_device_data_pmu_config_get(u16 *domain_config_array, int array_size)
 {
 	struct device_node *node = mali_platform_device->dev.of_node;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	int i;
+	u32 value;
+	if (of_property_count_u32_elems(node, "pmu_domain_config") != array_size) return;
+	for (i = 0; i < array_size; i++) {
+		if (of_property_read_u32_index(node, "pmu_domain_config", i, &value)) return;
+		domain_config_array[i] = (u16)value;
+	}
+#else
 	struct property *prop;
 	const __be32 *p;
 	int length = 0, i = 0;
@@ -243,6 +263,7 @@ void _mali_osk_device_data_pmu_config_get(u16 *domain_config_array, int array_si
 		i++;
 	}
 
+#endif
 	return;
 }
 

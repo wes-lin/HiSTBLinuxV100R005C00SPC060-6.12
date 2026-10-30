@@ -1,3 +1,8 @@
+#ifndef __DISP_PLATFORM_BOOT__
+#include <linux/version.h>
+#include <linux/timekeeping.h>
+#include <linux/math64.h>
+#endif
 /******************************************************************************
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
 ******************************************************************************
@@ -41,11 +46,16 @@ HI_S32 DISP_OS_GetTime(HI_U32 *t_ms)
 HI_U64 DISP_OS_GetTimeUs(void)
 {
 #ifndef __DISP_PLATFORM_BOOT__
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return div_u64(ktime_get_ns(), 1000);
+#else
     struct timeval stTime;
 
     do_gettimeofday(&stTime);
 
     return  ((stTime.tv_sec * 1000000LLU) + stTime.tv_usec);
+
+#endif
 
 #else
     return 0;

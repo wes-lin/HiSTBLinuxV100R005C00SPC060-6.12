@@ -65,6 +65,12 @@ typedef struct
 /******************************* API declaration *****************************/
 /*alloc mmz memory, get physic address and map kernel-state address*/
 /*CNcomment:申请mmz内存，得到物理地址，并做内核态地址的映射*/
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+/* Kernel-only WB allocation; never aliases a coherent allocation. */
+HI_S32 HI_DRV_MMZ_AllocCached(const char *name, char *zone, HI_U32 size, int align, MMZ_BUFFER_S *buffer);
+/* Borrowed CPU mapping: retain the owner; u32Size bounds the requested range. */
+HI_S32 HI_DRV_MMZ_GetVirtByPhy(MMZ_BUFFER_S *buffer);
+#endif
 HI_S32  HI_DRV_MMZ_AllocAndMap(const char *name, char *mmzzonename, HI_U32 size, int align, MMZ_BUFFER_S *psMBuf);
 
 /*unmap kernel-state address, release mmz memory*/
@@ -208,6 +214,13 @@ HI_S32 HI_DRV_SECMMZ2_Release(const SMMU_BUFFER_S *pSecSmmuBuf);
  * */
 HI_S32 HI_DRV_SMMU_Query_Buffer_Source(SMMU_BUFFER_S *pSmmuBuf, HI_S32 *source);
 /** @} */
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+/* Sum registered physical MMZ pools in MiB; fails until MMZ is initialized. */
+int HI_DRV_MMZ_GetPoolSize(HI_U32 *size_mb);
+struct dma_buf *HI_DRV_MMZ_ExportBuffer(HI_U32 phys, size_t size, unsigned int flags);
+int HI_DRV_MMZ_MmapBuffer(HI_U32 phys, size_t size, struct vm_area_struct *vma);
+#endif
 
 int HI_DRV_MMZ_Init(void);
 void HI_DRV_MMZ_Exit(void);

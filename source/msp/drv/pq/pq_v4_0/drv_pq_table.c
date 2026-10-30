@@ -21,7 +21,13 @@
 #include "drv_pq_table.h"
 #include "pq_hal_table_default.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static char *pq_options_string;
+module_param_named(pq_options, pq_options_string, charp, 0444);
+MODULE_PARM_DESC(pq_options, "PQ options, for example noacmuhd");
+#else
 extern HI_CHAR *pq_options_string;
+#endif
 
 static HI_BOOL sg_bPqTableInitial   = HI_FALSE;
 static HI_U32  sg_u32PhyListNum     = PHY_REG_MAX;

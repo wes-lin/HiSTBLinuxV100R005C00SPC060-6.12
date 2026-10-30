@@ -15,7 +15,7 @@ source/kernel/linux-6.12.y/
 
 # Toolchains (binary, too large for git)
 tools/linux/toolchains/arm-gcc12-linux-gnueabihf/
-
+tools/linux/toolchains/aarch64-gcc12-linux-gnu/
 # Rootfs images (build artifacts)
 rootfs.img
 *.img

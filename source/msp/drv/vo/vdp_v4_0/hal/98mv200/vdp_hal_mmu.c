@@ -166,7 +166,7 @@ HI_VOID VDP_WBC_SetSmmuCBypass (HI_U32 u32Data, HI_U32 u32Bypass)
         WBC_DHD0_SMMU_BYPASS.bits.c_bypass = u32Bypass;
         VDP_RegWrite((((HI_ULONG) & (pVdpReg->WBC_DHD0_SMMU_BYPASS.u32)) + u32Data * WBC_OFFSET), WBC_DHD0_SMMU_BYPASS.u32);
     }
-    else;
+    else { }
 
     return;
 }
@@ -187,7 +187,7 @@ HI_VOID VDP_WBC_SetSmmuLBypass (HI_U32 u32Data, HI_U32 u32Bypass)
         WBC_DHD0_SMMU_BYPASS.bits.l_bypass = u32Bypass;
         VDP_RegWrite((((HI_ULONG) & (pVdpReg->WBC_DHD0_SMMU_BYPASS.u32)) + u32Data * WBC_OFFSET), WBC_DHD0_SMMU_BYPASS.u32);
     }
-    //else;
+    //else { }
 
     return;
 }
@@ -208,7 +208,7 @@ HI_VOID VDP_WBC_SetSmmuBypass (HI_U32 u32Data, HI_U32 u32Bypass)
         WBC_GP0_SMMU_BYPASS.bits.bypass = u32Bypass;
         VDP_RegWrite(((HI_ULONG) & (pVdpReg->WBC_GP0_SMMU_BYPASS.u32)), WBC_GP0_SMMU_BYPASS.u32);
     }
-    else;
+    else { }
 
     return;
 }

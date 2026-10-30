@@ -7,6 +7,9 @@
 #include <linux/namei.h>
 #include <linux/stat.h>
 #include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/mount.h>
+#endif
 
 #include "hi_type.h"
 #include "hi_osal.h"
@@ -58,6 +61,90 @@ HI_VOID HI_DRV_FILE_Close(struct file * pFile)
     return;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+HI_S32 HI_DRV_FILE_Read(struct file *file, HI_U8 *buf, HI_U32 len)
+{
+    if (!file || !buf)
+        return -ENOENT;
+    if (!(file->f_mode & FMODE_READ))
+        return -EACCES;
+    return kernel_read(file, buf, len, &file->f_pos);
+}
+
+HI_S32 HI_DRV_FILE_Write(struct file *file, HI_S8 *buf, HI_U32 len)
+{
+    if (!file || !buf)
+        return -ENOENT;
+    if (!(file->f_mode & FMODE_WRITE))
+        return -EACCES;
+    return kernel_write(file, buf, len, &file->f_pos);
+}
+
+HI_S32 HI_DRV_FILE_Stat(const HI_S8 *name, struct kfilestat *stat)
+{
+    struct path path;
+    struct kstat value;
+    int ret;
+
+    if (!name || !stat)
+        return -ENOENT;
+    ret = kern_path(name, LOOKUP_FOLLOW, &path);
+    if (ret)
+        return ret;
+    ret = vfs_getattr(&path, &value, STATX_BASIC_STATS, AT_STATX_SYNC_AS_STAT);
+    path_put(&path);
+    if (!ret) {
+        stat->size = value.size;
+        stat->blksize = value.blksize;
+        stat->blocks = value.blocks;
+    }
+    return ret;
+}
+
+HI_S32 HI_DRV_FILE_Remove(const HI_S8 *name)
+{
+    struct filename *filename;
+    struct path parent;
+    struct qstr last;
+    struct dentry *victim;
+    struct inode *dir;
+    int type, ret;
+
+    if (!name || !*name)
+        return -ENOENT;
+    filename = getname_kernel(name);
+    if (IS_ERR(filename))
+        return PTR_ERR(filename);
+    ret = vfs_path_parent_lookup(filename, 0, &parent, &last, &type, NULL);
+    if (ret)
+        goto out_name;
+    if (type != LAST_NORM || name[strlen(name) - 1] == '/') {
+        ret = -EINVAL;
+        goto out_path;
+    }
+    ret = mnt_want_write(parent.mnt);
+    if (ret)
+        goto out_path;
+    dir = d_inode(parent.dentry);
+    inode_lock_nested(dir, I_MUTEX_PARENT);
+    victim = lookup_one_len(last.name, parent.dentry, last.len);
+    if (IS_ERR(victim)) {
+        ret = PTR_ERR(victim);
+    } else {
+        /* Local log files: return delegation errors without bypassing them. */
+        ret = vfs_unlink(mnt_idmap(parent.mnt), dir, victim, NULL);
+        dput(victim);
+    }
+    inode_unlock(dir);
+    mnt_drop_write(parent.mnt);
+out_path:
+    path_put(&parent);
+out_name:
+    putname(filename);
+    return ret;
+}
+
+#else
 HI_S32 HI_DRV_FILE_Read(struct file * pFile,  HI_U8* ps8Buf, HI_U32 u32Len)
 {
     HI_S32 s32ReadLen = 0;
@@ -216,6 +303,8 @@ HI_S32 HI_DRV_FILE_Remove(const HI_S8 *ps8FileName)
 
     return call_usermodehelper(argv[0], argv, envp, UMH_WAIT_PROC);
 }
+#endif
+
 #endif
 
 HI_S32 HI_DRV_FILE_Lseek(struct file *pFile, HI_S32 s32Offset, HI_S32 s32Whence)

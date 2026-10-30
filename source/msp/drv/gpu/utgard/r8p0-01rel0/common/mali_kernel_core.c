@@ -663,7 +663,6 @@ static _mali_osk_errcode_t mali_parse_config_memory(void)
 		ret = mali_memory_core_resource_dedicated_memory(mali_dedicated_mem_start, mali_dedicated_mem_size);
 		if (_MALI_OSK_ERR_OK != ret) {
 			MALI_PRINT_ERROR(("Failed to register dedicated memory\n"));
-			mali_memory_terminate();
 			return ret;
 		}
 	}
@@ -675,7 +674,6 @@ static _mali_osk_errcode_t mali_parse_config_memory(void)
 		ret = mali_memory_core_resource_os_memory(mali_shared_mem_size);
 		if (_MALI_OSK_ERR_OK != ret) {
 			MALI_PRINT_ERROR(("Failed to register shared OS memory\n"));
-			mali_memory_terminate();
 			return ret;
 		}
 	}
@@ -702,7 +700,6 @@ static _mali_osk_errcode_t mali_parse_config_memory(void)
 		ret = mali_mem_validation_add_range(mali_fb_start, mali_fb_size);
 		if (_MALI_OSK_ERR_OK != ret) {
 			MALI_PRINT_ERROR(("Failed to register frame buffer memory region\n"));
-			mali_memory_terminate();
 			return ret;
 		}
 	}
@@ -749,7 +746,7 @@ _mali_osk_errcode_t mali_initialize_subsystems(void)
 #ifdef CONFIG_MALI_DT
 	err = _mali_osk_resource_initialize();
 	if (_MALI_OSK_ERR_OK != err) {
-		mali_terminate_subsystems();
+		/* No subsystem is initialized yet; do not tear down stale state. */
 		return err;
 	}
 #endif
@@ -957,6 +954,7 @@ void mali_terminate_subsystems(void)
 	_mali_osk_gpu_secure_mode_deinit();
 
 	mali_memory_terminate();
+	mali_mem_validation_reset();
 
 	mali_session_terminate();
 

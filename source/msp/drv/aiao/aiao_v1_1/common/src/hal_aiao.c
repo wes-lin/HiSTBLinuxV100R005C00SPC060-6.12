@@ -1,3 +1,4 @@
+#include <linux/version.h>
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -9,7 +10,6 @@
  * main\1    2012-09-22   sdk     NULL         init.
  ********************************************************************************/
 
-#include <asm/setup.h>
 #include <asm/io.h>
 #include <linux/delay.h>
 #include "hi_kernel_adapt.h"
@@ -32,7 +32,11 @@ extern "C" {
 #endif
 #endif /* End of #ifdef __cplusplus */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_HalAiaoMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_HalAiaoMutex);
+#endif
 
 atomic_t  atmAiaoInitCnt;
 

@@ -2,7 +2,10 @@
 #include <linux/string.h>
 #include <linux/vmalloc.h>
 #include <asm/memory.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 #include <linux/bootmem.h>
+#endif
 #include <linux/gfp.h>
 #include <linux/mm.h>
 #include <linux/memblock.h>
@@ -144,7 +147,13 @@ HI_VOID PDM_GetDefDispParam(HI_UNF_DISP_E enDisp, HI_DISP_PARAM_S *pstDispParam)
     if (enDisp == HI_UNF_DISPLAY1)
     {
         pstDispParam->enSrcDisp         = HI_UNF_DISPLAY1;
+#ifdef HI_MEDIA_PHYSICAL
+        /* Match the board's 1080p HDMI output; the 1280x720 graphics plane
+         * is scaled by VDP and remains within the proven MMZ footprint. */
+        pstDispParam->enFormat          = HI_UNF_ENC_FMT_1080P_60;
+#else
         pstDispParam->enFormat          = HI_UNF_ENC_FMT_720P_60;
+#endif
         pstDispParam->u32Brightness     = 50;
         pstDispParam->u32Contrast       = 50;
         pstDispParam->u32Saturation     = 50;
@@ -1435,8 +1444,12 @@ HI_S32 DRV_PDM_GetSoundParam(HI_UNF_SND_E enSound, HI_UNF_PDM_SOUND_PARAM_S *pst
 extern int get_param_data(const char *name, char *buf, unsigned int buflen);
 extern int set_param_data(const char *name, char *buf, unsigned int buflen);
 
+#ifndef HI_MEDIA_COLD_BOOT
 static HI_S32 DRV_PDM_TagRemoveBuff(const HI_CHAR *BufName)
 {
+#ifdef HI_MEDIA_COLD_BOOT
+    return -ENOENT;
+#else
     HI_CHAR PdmTag[512];
     HI_U32 PdmLen;
     HI_CHAR *p, *q;
@@ -1480,10 +1493,16 @@ static HI_S32 DRV_PDM_TagRemoveBuff(const HI_CHAR *BufName)
     set_param_data("pdm_tag", PdmTag, strlen(PdmTag) + 1);
 
     return HI_SUCCESS;
+#endif
 }
+
+#endif
 
 HI_S32 DRV_PDM_ReleaseReserveMem(const HI_CHAR *BufName)
 {
+#ifdef HI_MEDIA_COLD_BOOT
+    return -ENOENT;
+#else
     HI_U32 i;
 
     DRV_PDM_LOCK(&g_PdmGlobal.PdmMutex);
@@ -1527,6 +1546,7 @@ HI_S32 DRV_PDM_ReleaseReserveMem(const HI_CHAR *BufName)
     DRV_PDM_TagRemoveBuff(BufName);
 
     return HI_SUCCESS;
+#endif
 }
 
 static HI_S32 DRV_PDM_GetReserveMem(const HI_CHAR *BufName, HI_U32 *pReseverAddr, HI_U32 *pReseverBufSize)

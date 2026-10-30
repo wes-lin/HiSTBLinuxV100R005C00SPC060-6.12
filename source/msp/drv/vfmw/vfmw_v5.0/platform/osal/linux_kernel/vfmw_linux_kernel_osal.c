@@ -1,3 +1,9 @@
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <uapi/linux/sched/types.h>
+#include <asm/hisi-bootparams.h>
+#endif
 #include "hi_kernel_adapt.h"
 #include "vfmw_linux_kernel_osal.h"
 #include "public.h"
@@ -56,7 +62,16 @@ UINT32 OSAL_GetTimeInUs(VOID)
 
 SINT32 OSAL_CreateTask( VOID *pParam, SINT8 TaskName[], VOID *pTaskFunction )
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct sched_attr attr = {
+        .size = sizeof(attr),
+        .sched_policy = SCHED_FIFO,
+        .sched_priority = 99,
+    };
+    int ret;
+#else
     struct sched_param scheduler_param;
+#endif
     OSAL_TASK *pTask = (OSAL_TASK *)pParam;
 
     *pTask = kthread_create(pTaskFunction, (VOID *)NULL, TaskName);
@@ -67,8 +82,17 @@ SINT32 OSAL_CreateTask( VOID *pParam, SINT8 TaskName[], VOID *pTaskFunction )
         return ( VF_ERR_SYS );
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    ret = sched_setattr_nocheck(*pTask, &attr);
+    if (ret) {
+        kthread_stop(*pTask);
+        *pTask = NULL;
+        return VF_ERR_SYS;
+    }
+#else
     scheduler_param.sched_priority = 99;
     sched_setscheduler(*pTask, SCHED_FIFO, &scheduler_param);
+#endif
 
     wake_up_process(*pTask);
     return OSAL_OK;
@@ -250,7 +274,11 @@ SINT32 OSAL_WaitEvent_s(OSAL_EVENT *pEvent, SINT32 msWaitTime)
 
 UINT8 *KernelRegisterMap(UADDR  PhyAddr, SINT32 Length)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return (UINT8 *)ioremap(PhyAddr, Length);
+#else
     return (UINT8 *)ioremap_nocache(PhyAddr, Length);
+#endif
 }
 
 VOID KernelRegisterUnMap(UINT8 *VirAddr)
@@ -268,14 +296,10 @@ VOID *klib_fopen(const char *filename, int flags, int mode)
 
 VOID klib_fclose(VOID *fp)
 {
-    mm_segment_t oldfs;
     struct file *filp = (struct file *)fp;
     if (filp)
     {
-        oldfs = get_fs();
-        set_fs(KERNEL_DS);
         vfs_fsync(filp, 0);
-        set_fs(oldfs);
         filp_close(filp, NULL);
     }
 }
@@ -283,7 +307,9 @@ VOID klib_fclose(VOID *fp)
 SINT32 klib_fread(char *buf, UINT32 len, VOID *fp)
 {
     int readlen;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     mm_segment_t oldfs;
+#endif
     struct file *filp = (struct file *)fp;
 
     if (filp == NULL)
@@ -291,15 +317,19 @@ SINT32 klib_fread(char *buf, UINT32 len, VOID *fp)
         return -ENOENT;
     }
 
-    if (((filp->f_flags & O_ACCMODE) & (O_RDONLY | O_RDWR)) == 0)
+    if ((filp->f_flags & O_ACCMODE) == O_WRONLY)
     {
         return -EACCES;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    readlen = kernel_read(filp, buf, len, &filp->f_pos);
+#else
     oldfs = get_fs();
     set_fs(KERNEL_DS);
     readlen = vfs_read(filp, buf, len, &filp->f_pos);
     set_fs(oldfs);
+#endif
 
     return readlen;
 }
@@ -307,7 +337,9 @@ SINT32 klib_fread(char *buf, UINT32 len, VOID *fp)
 SINT32 klib_fwrite(char *buf, UINT32 len, VOID *fp)
 {
     int writelen;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     mm_segment_t oldfs;
+#endif
     struct file *filp = (struct file *)fp;
 
     if (filp == NULL)
@@ -315,15 +347,19 @@ SINT32 klib_fwrite(char *buf, UINT32 len, VOID *fp)
         return -ENOENT;
     }
 
-    if (((filp->f_flags & O_ACCMODE) & (O_WRONLY | O_RDWR)) == 0)
+    if ((filp->f_flags & O_ACCMODE) == O_RDONLY)
     {
         return -EACCES;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    writelen = kernel_write(filp, buf, len, &filp->f_pos);
+#else
     oldfs = get_fs();
     set_fs(KERNEL_DS);
     writelen = vfs_write(filp, buf, len, &filp->f_pos);
     set_fs(oldfs);
+#endif
 
     return writelen;
 }
@@ -523,8 +559,20 @@ SINT32 KernelMemMalloc(UINT8 *MemName, UINT32 len, UINT32 align, UINT32 IsCached
     pMemDesc->Length  = (SINT32)stSMMUBuffer.u32Size;
 #else
     MMZ_BUFFER_S stMmzBuffer;
+#ifdef HI_MEDIA_PHYSICAL
+    SINT32 alloc_ret;
+#endif
+
     memset(&stMmzBuffer, 0, sizeof(MMZ_BUFFER_S));
+#ifdef HI_MEDIA_PHYSICAL
+    if (IsCached)
+        alloc_ret = HI_DRV_MMZ_AllocCached(MemName, NULL, len, align, &stMmzBuffer);
+    else
+        alloc_ret = HI_DRV_MMZ_Alloc(MemName, NULL, len, align, &stMmzBuffer);
+    if (alloc_ret != HI_SUCCESS)
+#else
     if(HI_SUCCESS != HI_DRV_MMZ_Alloc(MemName, NULL, len, align, &stMmzBuffer))
+#endif
     {
         memset(pMemDesc, 0, sizeof(MEM_DESC_S));
         return -1;
@@ -687,6 +735,16 @@ VOID KernelMunmapMMZ(MEM_RECORD_S *pMemRec)
 
 VOID KernelFlushCache(VOID *ptr, UADDR phy_addr, UINT32 len)
 {
+#ifdef HI_MEDIA_PHYSICAL
+    MMZ_BUFFER_S buffer = {0};
+
+    buffer.pu8StartVirAddr = ptr;
+    buffer.u32StartPhyAddr = phy_addr;
+    buffer.u32Size = len;
+    if (!ptr || HI_DRV_MMZ_Flush(&buffer) != HI_SUCCESS)
+        pr_warn_ratelimited("VFMW: cache sync outside allocated MMZ\n");
+#else
+
     unsigned long flags;
     DEFINE_SPINLOCK(cache_lock);
 
@@ -701,6 +759,7 @@ VOID KernelFlushCache(VOID *ptr, UADDR phy_addr, UINT32 len)
 
     spin_unlock_irqrestore(&cache_lock, flags);
     return;
+#endif
 }
 
 VOID KernelGetPageTableAddr(UINT32 *pu32ptaddr, UINT32 *pu32err_rdaddr, UINT32 *pu32err_wraddr)
@@ -722,6 +781,16 @@ SINT32 HI_GetVp9_Support(UINT32 *pVp9Support)
 
 void klib_flush_cache(void *ptr, UADDR phy_addr, unsigned int len)
 {
+#ifdef HI_MEDIA_PHYSICAL
+    MMZ_BUFFER_S buffer = {0};
+
+    buffer.pu8StartVirAddr = ptr;
+    buffer.u32StartPhyAddr = phy_addr;
+    buffer.u32Size = len;
+    if (!ptr || HI_DRV_MMZ_Flush(&buffer) != HI_SUCCESS)
+        pr_warn_ratelimited("VFMW: cache sync outside allocated MMZ\n");
+#else
+
     unsigned long flags;
     DEFINE_SPINLOCK(cache_lock);
 
@@ -736,6 +805,7 @@ void klib_flush_cache(void *ptr, UADDR phy_addr, unsigned int len)
 
     spin_unlock_irqrestore(&cache_lock, flags);
     return;
+#endif
 }
 
 VOID Sema_Init_with_Option(OSAL_SEMA *stSem)
@@ -897,9 +967,60 @@ SINT32 Osal_WaitWaitQue(MutexType mutexType, SINT32 condition, SINT32 waitTimeIn
     return retVal;
 }
 
+static SINT32 osal_strncmp(const char *a, const char *b, UINT32 size)
+{
+    return strncmp(a, b, size);
+}
+
+static UINT32 osal_strlen(const char *s)
+{
+    return strlen(s);
+}
+
+static UINT32 osal_strlcpy(char *dest, const char *src, UINT32 size)
+{
+    size_t len = strlen(src);
+
+    if (size) {
+        size_t count = min_t(size_t, len, size - 1);
+        memcpy(dest, src, count);
+        dest[count] = '\0';
+    }
+    return len;
+}
+
+static VOID *osal_phys_to_virt(UADDR address)
+{
+#ifdef HI_MEDIA_PHYSICAL
+    MMZ_BUFFER_S buffer = {0};
+
+    buffer.u32StartPhyAddr = address;
+    if (HI_DRV_MMZ_GetVirtByPhy(&buffer) != HI_SUCCESS)
+        return NULL;
+    return buffer.pu8StartVirAddr;
+#else
+    return phys_to_virt(address);
+#endif
+}
+
+static SINT32 osal_printk(const char *fmt, ...)
+{
+    va_list args;
+    int ret;
+
+    va_start(args, fmt);
+    ret = vprintk(fmt, args);
+    va_end(args);
+    return ret;
+}
+
 UINT32 strlcpy_command_line(char *dest, UINT32 size)
 {
-    return strlcpy(dest, saved_command_line, size);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return hisi_boot_cmdline(dest, size);
+#else
+    return osal_strlcpy(dest, saved_command_line, size);
+#endif
 }
 
 VOID Osal_mb(VOID)
@@ -914,6 +1035,17 @@ VOID Osal_udelay(unsigned long usecs)
 
 VOID OSAL_InitVfmwInterface(VOID)
 {
+#if defined(HI_MEDIA_PHYSICAL) && defined(CONFIG_ARM64)
+    /* These offsets are embedded in the supplied MV200 AArch64 assembly. */
+    BUILD_BUG_ON(MEM_CMA_CMA != 0);
+    BUILD_BUG_ON(sizeof(MEM_DESC_S) != 24);
+    BUILD_BUG_ON(offsetof(MEM_DESC_S, VirAddr) != 8);
+    BUILD_BUG_ON(offsetof(MEM_DESC_S, Length) != 16);
+    BUILD_BUG_ON(offsetof(MEM_DESC_S, eMode) != 20);
+    BUILD_BUG_ON(offsetof(Vfmw_Osal_Func_Ptr, pfun_Osal_KernelMemAlloc) != 288);
+    BUILD_BUG_ON(offsetof(Vfmw_Osal_Func_Ptr, pfun_Osal_KernelMmap) != 320);
+    BUILD_BUG_ON(offsetof(Vfmw_Osal_Func_Ptr, pfun_Osal_phys_to_virt) != 424);
+#endif
     memset(&vfmw_Osal_Func_Ptr_S, 0, sizeof(Vfmw_Osal_Func_Ptr));
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_GetTimeInMs = OSAL_GetTimeInMs;
@@ -938,22 +1070,22 @@ VOID OSAL_InitVfmwInterface(VOID)
     vfmw_Osal_Func_Ptr_S.pfun_Osal_MemCmp = (FN_OSAL_MemCmp)memcmp;
 
 #ifndef HI_ADVCA_FUNCTION_RELEASE
-    vfmw_Osal_Func_Ptr_S.pfun_Osal_printk = printk;
+    vfmw_Osal_Func_Ptr_S.pfun_Osal_printk = osal_printk;
 #else
     vfmw_Osal_Func_Ptr_S.pfun_Osal_printk = NULL;
 #endif
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_snprintf = (FN_OSAL_snprintf)snprintf;
     vfmw_Osal_Func_Ptr_S.pfun_Osal_sscanf   = sscanf;
-    vfmw_Osal_Func_Ptr_S.pfun_Osal_strncmp  = (FN_OSAL_strncmp)strncmp;
+    vfmw_Osal_Func_Ptr_S.pfun_Osal_strncmp  = osal_strncmp;
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_strlcpy_command_line = strlcpy_command_line;
 
-    vfmw_Osal_Func_Ptr_S.pfun_Osal_strlcpy       = (FN_OSAL_strlcpy)strlcpy;
+    vfmw_Osal_Func_Ptr_S.pfun_Osal_strlcpy       = osal_strlcpy;
     vfmw_Osal_Func_Ptr_S.pfun_Osal_strsep        = (FN_OSAL_strsep)strsep;
     vfmw_Osal_Func_Ptr_S.pfun_Osal_simple_strtol = (FN_OSAL_simple_strtol)simple_strtol;
     vfmw_Osal_Func_Ptr_S.pfun_Osal_strstr        = (FN_OSAL_strstr)strstr;
-    vfmw_Osal_Func_Ptr_S.pfun_Osal_strlen        = (FN_OSAL_strlen)strlen;
+    vfmw_Osal_Func_Ptr_S.pfun_Osal_strlen        = osal_strlen;
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_msleep = msleep;
 
@@ -985,7 +1117,7 @@ VOID OSAL_InitVfmwInterface(VOID)
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_CreateTask = OSAL_CreateTask;
 
-    vfmw_Osal_Func_Ptr_S.pfun_Osal_phys_to_virt = (FN_OSAL_phys_to_virt)phys_to_virt;
+    vfmw_Osal_Func_Ptr_S.pfun_Osal_phys_to_virt = osal_phys_to_virt;
 
     vfmw_Osal_Func_Ptr_S.pfun_Osal_AllocVirMem = OSAL_AllocVirMem;
     vfmw_Osal_Func_Ptr_S.pfun_Osal_FreeVirMem  = OSAL_FreeVirMem;

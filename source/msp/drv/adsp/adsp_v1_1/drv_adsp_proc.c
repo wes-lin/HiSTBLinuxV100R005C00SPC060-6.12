@@ -17,7 +17,7 @@ static HI_VOID* g_pAoeRegAddr = HI_NULL;
 static HI_VOID* g_pAfltRegAddr = HI_NULL;
 #endif
 
-static const HI_U32 ADSP_AOE_RateProc(HI_U32 u32Rate)
+static HI_U32 ADSP_AOE_RateProc(HI_U32 u32Rate)
 {
     HI_U32 g_u32RateTab[] =
     {
@@ -44,7 +44,7 @@ static const HI_U32 ADSP_AOE_RateProc(HI_U32 u32Rate)
     return g_u32RateTab[0];
 }
 
-static const HI_U32 ADSP_AOE_ChProc(HI_U32 ch)
+static HI_U32 ADSP_AOE_ChProc(HI_U32 ch)
 {
     switch (ch)
     {
@@ -59,7 +59,7 @@ static const HI_U32 ADSP_AOE_ChProc(HI_U32 ch)
     }
 }
 
-static const HI_U32 ADSP_AOE_WidthProc(HI_U32 width)
+static HI_U32 ADSP_AOE_WidthProc(HI_U32 width)
 {
     switch (width)
     {
@@ -141,7 +141,7 @@ static const HI_CHAR* ADSP_AFLT_CompName(AFLT_COMPONENT_ID_E enComp)
 }
 #endif
 
-static const HI_U32 ADSP_BufUsedSizeProc(HI_U32 u32Size, HI_U32 u32ReadPtr, HI_U32 u32WritePtr)
+static HI_U32 ADSP_BufUsedSizeProc(HI_U32 u32Size, HI_U32 u32ReadPtr, HI_U32 u32WritePtr)
 {
     if (u32ReadPtr <= u32WritePtr)
     {
@@ -153,7 +153,7 @@ static const HI_U32 ADSP_BufUsedSizeProc(HI_U32 u32Size, HI_U32 u32ReadPtr, HI_U
     }
 }
 
-static const HI_U32 ADSP_BufUsedPercProc(HI_U32 u32Size, HI_U32 u32UsedSize)
+static HI_U32 ADSP_BufUsedPercProc(HI_U32 u32Size, HI_U32 u32UsedSize)
 {
     if (0 == u32Size)
     {
@@ -165,7 +165,7 @@ static const HI_U32 ADSP_BufUsedPercProc(HI_U32 u32Size, HI_U32 u32UsedSize)
     }
 }
 
-static const HI_U32 ADSP_BufLatencyMsProc(HI_U32 u32UsedSize, HI_U32 u32FrameSize, HI_U32 u32Rate)
+static HI_U32 ADSP_BufLatencyMsProc(HI_U32 u32UsedSize, HI_U32 u32FrameSize, HI_U32 u32Rate)
 {
     if (0 == u32FrameSize || 0 == u32Rate)
     {
@@ -177,7 +177,7 @@ static const HI_U32 ADSP_BufLatencyMsProc(HI_U32 u32UsedSize, HI_U32 u32FrameSiz
     }
 }
 
-static const HI_U32 ADSP_FrameSizeProc(HI_U32 u32BitWidth, HI_U32 u32Channel)
+static HI_U32 ADSP_FrameSizeProc(HI_U32 u32BitWidth, HI_U32 u32Channel)
 {
     if (16 == u32BitWidth)
     {

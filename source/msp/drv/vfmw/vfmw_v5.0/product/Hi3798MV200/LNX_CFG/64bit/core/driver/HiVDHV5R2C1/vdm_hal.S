@@ -2268,6 +2268,18 @@ VDMHAL_V5R2C1_GlbResetX:
 	blr	x0
 	ldr	x0, [x20]
 	str	w22, [x0, 120]
+#ifdef HI_MEDIA_PHYSICAL
+	/* A reset clears SMMU_SCR. This build has no translation tables:
+	 * retain the physical CMA bus addresses by setting glb_bypass (bit 0).
+	 */
+	ldr	x1, .LCphysical_bypass_base
+	ldr	x1, [x1]
+	add	x1, x1, 61440
+	ldr	w2, [x1]
+	orr	w2, w2, 1
+	str	w2, [x1]
+	dsb	sy
+#endif
 	ldp	x19, x20, [sp, 16]
 	ldp	x21, x22, [sp, 32]
 	ldr	x23, [sp, 48]
@@ -2283,6 +2295,11 @@ VDMHAL_V5R2C1_GlbResetX:
 	bl	dprint_vfmw
 	b	.L293
 	.size	VDMHAL_V5R2C1_GlbResetX, .-VDMHAL_V5R2C1_GlbResetX
+#ifdef HI_MEDIA_PHYSICAL
+	.align	3
+.LCphysical_bypass_base:
+	.xword	g_HwMem
+#endif
 	.align	3
 .LC107:
 	.xword	g_pstRegCrg

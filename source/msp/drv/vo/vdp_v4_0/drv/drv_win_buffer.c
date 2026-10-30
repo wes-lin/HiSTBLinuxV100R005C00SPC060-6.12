@@ -1,3 +1,8 @@
+#ifdef HI_SMMU_SUPPORT
+#define WIN_MMZ_ADDRESS(buffer) ((buffer).u32StartSmmuAddr)
+#else
+#define WIN_MMZ_ADDRESS(buffer) ((buffer).u32StartPhyAddr)
+#endif
 /******************************************************************************
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
 ******************************************************************************
@@ -64,6 +69,14 @@ static MemBufRef_S *GetMemBufRef(HI_VOID)
 
 static HI_S32 CheckWhetherFrameRefcnt(HI_U32 u32Addr, HI_BOOL bSecure, HI_BOOL *bRefcnt)
 {
+#ifndef HI_SMMU_SUPPORT
+    if (!bRefcnt || !u32Addr)
+        return -EINVAL;
+    if (bSecure)
+        return -EOPNOTSUPP;
+    *bRefcnt = HI_TRUE;
+    return HI_SUCCESS;
+#else
     HI_S32 s32IsIonMemType;
 #ifdef  HI_SMMU_SUPPORT
     SMMU_BUFFER_S stSMMU_MMZBuf = {0};
@@ -75,7 +88,7 @@ static HI_S32 CheckWhetherFrameRefcnt(HI_U32 u32Addr, HI_BOOL bSecure, HI_BOOL *
        Equal to 4K picture sence*/
     if (!bSecure)
     {
-        stSMMU_MMZBuf.u32StartSmmuAddr = u32Addr;
+        WIN_MMZ_ADDRESS(stSMMU_MMZBuf) = u32Addr;
         if (HI_SUCCESS != HI_DRV_SMMU_Query_Buffer_Source(&stSMMU_MMZBuf, &s32IsIonMemType))
         {
             WIN_ERROR("Call HI_DRV_SMMU_Query_Buffer_Source failed !\n");
@@ -92,6 +105,7 @@ static HI_S32 CheckWhetherFrameRefcnt(HI_U32 u32Addr, HI_BOOL bSecure, HI_BOOL *
     *bRefcnt = HI_TRUE;
 
     return HI_SUCCESS;
+#endif
 }
 
 static HI_S32 IncreaseFrameMemRefcnt(HI_U32  u32StartPhyAddr,
@@ -357,10 +371,10 @@ static HI_VOID PutMemBuf(DISP_MMZ_BUF_S *pstTmpBufNode, HI_U32 u32NodeNum)
         {
 #ifdef  HI_SMMU_SUPPORT
             stSMMU_MMZBuf.pu8StartVirAddr  = pstTmpBufNode[i].pu8StartVirAddr;
-            stSMMU_MMZBuf.u32StartSmmuAddr = pstTmpBufNode[i].u32StartPhyAddr;
+            WIN_MMZ_ADDRESS(stSMMU_MMZBuf) = pstTmpBufNode[i].u32StartPhyAddr;
             stSMMU_MMZBuf.u32Size          = pstTmpBufNode[i].u32Size;
 
-            if (HI_SUCCESS != CheckWhetherFrameRefcnt(stSMMU_MMZBuf.u32StartSmmuAddr, pstTmpBufNode[i].bSecure, &bRefcnt))
+            if (HI_SUCCESS != CheckWhetherFrameRefcnt(WIN_MMZ_ADDRESS(stSMMU_MMZBuf), pstTmpBufNode[i].bSecure, &bRefcnt))
             {
                 continue;
             }
@@ -375,7 +389,7 @@ static HI_VOID PutMemBuf(DISP_MMZ_BUF_S *pstTmpBufNode, HI_U32 u32NodeNum)
             stSMMU_MMZBuf.u32StartPhyAddr  = pstTmpBufNode[i].u32StartPhyAddr;
             stSMMU_MMZBuf.u32Size          = pstTmpBufNode[i].u32Size;
 
-            if (HI_SUCCESS != CheckWhetherFrameRefcnt(stSMMU_MMZBuf.u32StartSmmuAddr, pstTmpBufNode[i].bSecure, &bRefcnt))
+            if (HI_SUCCESS != CheckWhetherFrameRefcnt(WIN_MMZ_ADDRESS(stSMMU_MMZBuf), pstTmpBufNode[i].bSecure, &bRefcnt))
             {
                 continue;
             }
@@ -390,10 +404,10 @@ static HI_VOID PutMemBuf(DISP_MMZ_BUF_S *pstTmpBufNode, HI_U32 u32NodeNum)
         {
 #ifdef  HI_SMMU_SUPPORT
             stSMMU_MMZBuf.pu8StartVirAddr  = pstTmpBufNode[i].pu8StartVirAddr;
-            stSMMU_MMZBuf.u32StartSmmuAddr = pstTmpBufNode[i].u32StartPhyAddr;
+            WIN_MMZ_ADDRESS(stSMMU_MMZBuf) = pstTmpBufNode[i].u32StartPhyAddr;
             stSMMU_MMZBuf.u32Size          = pstTmpBufNode[i].u32Size;
 
-            if (HI_SUCCESS != CheckWhetherFrameRefcnt(stSMMU_MMZBuf.u32StartSmmuAddr, pstTmpBufNode[i].bSecure, &bRefcnt))
+            if (HI_SUCCESS != CheckWhetherFrameRefcnt(WIN_MMZ_ADDRESS(stSMMU_MMZBuf), pstTmpBufNode[i].bSecure, &bRefcnt))
             {
                 continue;
             }
@@ -407,7 +421,7 @@ static HI_VOID PutMemBuf(DISP_MMZ_BUF_S *pstTmpBufNode, HI_U32 u32NodeNum)
             stSMMU_MMZBuf.u32StartPhyAddr  = pstTmpBufNode[i].u32StartPhyAddr;
             stSMMU_MMZBuf.u32Size          = pstTmpBufNode[i].u32Size;
 
-            if (HI_SUCCESS != CheckWhetherFrameRefcnt(stSMMU_MMZBuf.u32StartSmmuAddr, pstTmpBufNode[i].bSecure, &bRefcnt))
+            if (HI_SUCCESS != CheckWhetherFrameRefcnt(WIN_MMZ_ADDRESS(stSMMU_MMZBuf), pstTmpBufNode[i].bSecure, &bRefcnt))
             {
                 continue;
             }

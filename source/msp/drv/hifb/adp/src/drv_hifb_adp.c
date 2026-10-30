@@ -199,6 +199,16 @@ static HI_VOID OPTM_GfxWVBCallBack(HI_U32 enLayerId);
 static HI_S32 OPTM_DispInfoUpdate(OPTM_VDP_LAYER_GP_E enGPId);
 static HI_S32  OPTM_Distribute_Callback(HI_VOID* u32Param0, HI_VOID* u32Param1);
 static HI_VOID DRV_HIFB_ADP_FrameEndCallBack (HI_VOID* u32Param0, HI_VOID* u32Param1);
+static HI_S32 DRV_HIFB_ADP_FrameEndNotify(HI_VOID *left, HI_VOID *right)
+{
+    DRV_HIFB_ADP_FrameEndCallBack(left, right);
+    return HI_SUCCESS;
+}
+HI_S32 DRV_HIFB_ADP_UpdateNotify(HI_VOID *left, HI_VOID *right)
+{
+    DRV_HIFB_ADP_UpDataCallBack(left, right);
+    return HI_SUCCESS;
+}
 #endif
 
 #if !defined(HI_BUILD_IN_BOOT) && defined(CFG_HIFB_STEREO3D_HW_SUPPORT)
@@ -1234,8 +1244,8 @@ static HI_S32 OPTM_GPClose(OPTM_GFX_GP_E enGPId)
     g_enOptmGfxWorkMode = HIFB_GFX_MODE_NORMAL;
 
 #ifndef HI_BUILD_IN_BOOT
-    OPTM_SetCallbackToDisp(enGPId, (IntCallBack)DRV_HIFB_ADP_UpDataCallBack,   HI_DRV_DISP_C_INTPOS_90_PERCENT,  HI_FALSE);
-    OPTM_SetCallbackToDisp(enGPId, (IntCallBack)DRV_HIFB_ADP_FrameEndCallBack, HI_DRV_DISP_C_INTPOS_100_PERCENT, HI_FALSE);
+    OPTM_SetCallbackToDisp(enGPId, DRV_HIFB_ADP_UpdateNotify,   HI_DRV_DISP_C_INTPOS_90_PERCENT,  HI_FALSE);
+    OPTM_SetCallbackToDisp(enGPId, DRV_HIFB_ADP_FrameEndNotify, HI_DRV_DISP_C_INTPOS_100_PERCENT, HI_FALSE);
 
     if (NULL != g_pstGfxGPDevice[enGPId]->queue)
     {
@@ -2328,14 +2338,14 @@ HI_S32 OPTM_GfxOpenLayer(HIFB_LAYER_ID_E enLayerId)
 #endif
 
 #ifndef HI_BUILD_IN_BOOT
-    s32Ret = OPTM_SetCallbackToDisp(g_pstGfxDevice[enLayerId]->enGPId, (IntCallBack)DRV_HIFB_ADP_UpDataCallBack, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_TRUE);
+    s32Ret = OPTM_SetCallbackToDisp(g_pstGfxDevice[enLayerId]->enGPId, DRV_HIFB_ADP_UpdateNotify, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_TRUE);
     if (HI_SUCCESS != s32Ret)
     {
         HIFB_ERROR("you should initial and open display first, open fb%d failure!\n", enLayerId);
         return HI_FAILURE;
     }
 
-    s32Ret = OPTM_SetCallbackToDisp(g_pstGfxDevice[enLayerId]->enGPId, (IntCallBack)DRV_HIFB_ADP_FrameEndCallBack, HI_DRV_DISP_C_INTPOS_100_PERCENT, HI_TRUE);
+    s32Ret = OPTM_SetCallbackToDisp(g_pstGfxDevice[enLayerId]->enGPId, DRV_HIFB_ADP_FrameEndNotify, HI_DRV_DISP_C_INTPOS_100_PERCENT, HI_TRUE);
     if (HI_SUCCESS != s32Ret)
     {
         HIFB_ERROR("fail to register FrameEndCallBack\n");

@@ -1,7 +1,11 @@
 #ifdef GPU_PROC_SUPPORT
 
 #include <linux/clkdev.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/clkdev.h>
+#else
 #include <asm/clkdev.h>
+#endif
 #include <linux/kernel.h>
 #include <asm/uaccess.h>
 #include <asm/io.h>

@@ -26,8 +26,12 @@
 #include "hdmi_reg_crg.h"
 
 #ifndef HDMI_BUILD_IN_BOOT
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <asm/hisi-bootparams.h>
+#else
 extern int  get_chiptrim_size(void);
 extern char *get_chiptrim_value(char *buf, unsigned int buflen, unsigned int offset);
+#endif
 #endif
 
 #define PRODUCT_NULL_CHK(p) do{\
@@ -297,6 +301,13 @@ HI_VOID DRV_HDMI_ProdIoTrimSet(HI_VOID)
             HI_U32  u32TrimSize     = 0;
             HI_U32  u32TrimValue    = 0;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+            if (hisi_boot_chiptrim(0, &u32TrimValue)) {
+                HDMI_INFO("No firmware HDMI IO trim data\n");
+                return;
+            }
+            u32TrimSize = sizeof(u32TrimValue);
+#else
             u32TrimSize = get_chiptrim_size();
             if (HI_NULL == u32TrimSize)
             {
@@ -308,6 +319,7 @@ HI_VOID DRV_HDMI_ProdIoTrimSet(HI_VOID)
                 HDMI_INFO("OTP read HDMI CEC IO trim data error!\n");
                 return;
             }
+#endif
             HDMI_INFO("OTP u32Trimsize=%d, u32TrimeValue=0x%x\n", u32TrimSize, u32TrimValue);
             u32TmpRegValue  = HDMI_RegReadMap(HDMI_ADDR_IO_CFG_CEC);
             u32TmpRegValue &= ~HDMI_IO_CEC_TRIM_MASK;

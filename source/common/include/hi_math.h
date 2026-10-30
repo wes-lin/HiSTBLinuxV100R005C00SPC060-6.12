@@ -265,11 +265,20 @@ __inline static HI_BOOL FpsControl(FPS_CTRL_S *pFrmCtrl)
 #ifdef __KERNEL__
     #include <linux/time.h>
     #include <linux/ktime.h>
+    #include <linux/version.h>
+    #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    #include <linux/timekeeping.h>
+    #include <linux/math64.h>
+    #define HI_MATH_MODERN_KERNEL_TIME
+    #endif
 #else
     #include <sys/time.h>
 #endif
 __inline static HI_U32 GetSysTimeBySec(void)
 {
+#ifdef HI_MATH_MODERN_KERNEL_TIME
+    return (HI_U32)ktime_get_real_seconds();
+#else
     struct timeval stTime;
     #ifdef __KERNEL__
         do_gettimeofday(&stTime);
@@ -277,10 +286,14 @@ __inline static HI_U32 GetSysTimeBySec(void)
         gettimeofday(&stTime, NULL);
     #endif
     return stTime.tv_sec;
+#endif
 }
 
 __inline static HI_U64 GetSysTimeByUsec(void)
 {
+#ifdef HI_MATH_MODERN_KERNEL_TIME
+    return div_u64(ktime_get_real_ns(), 1000);
+#else
     struct timeval stTime;
     #ifdef __KERNEL__
         do_gettimeofday(&stTime);
@@ -288,6 +301,7 @@ __inline static HI_U64 GetSysTimeByUsec(void)
         gettimeofday(&stTime, NULL);
     #endif
     return  (stTime.tv_sec * 1000000LLU) + stTime.tv_usec;
+#endif
 }
 #endif
 

@@ -1,3 +1,8 @@
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
 /******************************************************************************
 
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
@@ -578,7 +583,11 @@ static HI_S32 ADEC_DRV_WriteProc(struct file* file, const char __user* buf, size
             return HI_FAILURE;
         }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
         if (enSaveCmd == ADEC_CMD_PROC_SAVE_PCM)
         {
             snprintf( pstAdecProc->pcmFilePath, sizeof( pstAdecProc->pcmFilePath ), "%s/adec%d_%02u_%02u_%02u.pcm", tempFilePath, u32ChNum, now.tm_hour, now.tm_min, now.tm_sec);

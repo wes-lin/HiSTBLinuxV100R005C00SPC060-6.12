@@ -751,7 +751,7 @@ HI_S32  HAL_HDMI_Hdcp22Init(HDMI_DEVICE_ID_E enHdmiId, HDMI_HAL_INIT_S *pstHalIn
         s32Ret = HDMI_TX_S_mcu_cpu_reg_REGS_TYPE_Init();
         HDCP22_CHK_FAILURE(s32Ret);
 
-        g_Hdcp22McuDramVirAddr = (volatile HI_U32 *)ioremap_nocache(BASE_ADDR_mcu_dram, 4);
+        g_Hdcp22McuDramVirAddr = (volatile HI_U32 *)HDMI_IO_MAP(BASE_ADDR_mcu_dram, 4);
 
         HDMI_MEMSET(pstHdcp22, 0x0, sizeof(HDCP22_INFO_S));
         pstHdcp22->stInit.bInit             = HI_TRUE;

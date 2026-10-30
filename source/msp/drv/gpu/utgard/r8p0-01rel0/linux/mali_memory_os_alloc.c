@@ -370,7 +370,7 @@ int mali_mem_os_cpu_map(mali_mem_backend *mem_bkend, struct vm_area_struct *vma)
 		ret = vm_insert_page(vma, addr, page);
 		*/
 		page = m_page->page;
-		ret = vm_insert_pfn(vma, addr, page_to_pfn(page));
+		ret = mali_vm_insert_pfn(vma, addr, page_to_pfn(page));
 
 		if (unlikely(0 != ret)) {
 			return -EFAULT;
@@ -408,7 +408,7 @@ _mali_osk_errcode_t mali_mem_os_resize_cpu_map_locked(mali_mem_backend *mem_bken
 
 			vm_end -= _MALI_OSK_MALI_PAGE_SIZE;
 			if (mapping_page_num > 0) {
-				ret = vm_insert_pfn(vma, vm_end, page_to_pfn(m_page->page));
+				ret = mali_vm_insert_pfn(vma, vm_end, page_to_pfn(m_page->page));
 
 				if (unlikely(0 != ret)) {
 					/*will return -EBUSY If the page has already been mapped into table, but it's OK*/
@@ -431,7 +431,7 @@ _mali_osk_errcode_t mali_mem_os_resize_cpu_map_locked(mali_mem_backend *mem_bken
 		list_for_each_entry(m_page, &os_mem->pages, list) {
 			if (count >= offset) {
 
-				ret = vm_insert_pfn(vma, vstart, page_to_pfn(m_page->page));
+				ret = mali_vm_insert_pfn(vma, vstart, page_to_pfn(m_page->page));
 
 				if (unlikely(0 != ret)) {
 					/*will return -EBUSY If the page has already been mapped into table, but it's OK*/
@@ -767,6 +767,9 @@ static void mali_mem_os_trim_pool(struct work_struct *data)
 	}
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static struct shrinker *mali_linux612_shrinker;
+#endif
 _mali_osk_errcode_t mali_mem_os_init(void)
 {
 	mali_mem_os_allocator.wq = alloc_workqueue("mali-mem", WQ_UNBOUND, 1);
@@ -779,7 +782,20 @@ _mali_osk_errcode_t mali_mem_os_init(void)
 	dma_set_attr(DMA_ATTR_WRITE_COMBINE, &dma_attrs_wc);
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	mali_linux612_shrinker = shrinker_alloc(0, "mali-os-memory");
+	if (!mali_linux612_shrinker) {
+		destroy_workqueue(mali_mem_os_allocator.wq);
+		mali_mem_os_allocator.wq = NULL;
+		return _MALI_OSK_ERR_NOMEM;
+	}
+	mali_linux612_shrinker->count_objects = mali_mem_os_shrink_count;
+	mali_linux612_shrinker->scan_objects = mali_mem_os_shrink;
+	mali_linux612_shrinker->seeks = DEFAULT_SEEKS;
+	shrinker_register(mali_linux612_shrinker);
+#else
 	register_shrinker(&mali_mem_os_allocator.shrinker);
+#endif
 
 	return _MALI_OSK_ERR_OK;
 }
@@ -787,7 +803,12 @@ _mali_osk_errcode_t mali_mem_os_init(void)
 void mali_mem_os_term(void)
 {
 	struct mali_page_node *m_page, *m_tmp;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	shrinker_free(mali_linux612_shrinker);
+	mali_linux612_shrinker = NULL;
+#else
 	unregister_shrinker(&mali_mem_os_allocator.shrinker);
+#endif
 	cancel_delayed_work_sync(&mali_mem_os_allocator.timed_shrinker);
 
 	if (NULL != mali_mem_os_allocator.wq) {

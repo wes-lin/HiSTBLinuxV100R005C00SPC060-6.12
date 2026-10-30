@@ -1,3 +1,13 @@
+#if defined(__KERNEL__)
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define VDP_IOREMAP ioremap
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
 
 /******************************************************************************
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
@@ -3761,7 +3771,7 @@ HI_S32 DISP_HAL_Init(HI_U32 u32Base)
 
 
 #ifndef __DISP_PLATFORM_BOOT__
-    g_pstVdpBaseAddr = ioremap_nocache(u32Base, DEF_VDP_REG_SIZE);
+    g_pstVdpBaseAddr = VDP_IOREMAP(u32Base, DEF_VDP_REG_SIZE);
 #else
     g_pstVdpBaseAddr = (S_VDP_REGS_TYPE *)u32Base;
 #endif

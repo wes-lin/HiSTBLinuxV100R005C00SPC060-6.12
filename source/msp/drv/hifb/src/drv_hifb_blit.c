@@ -514,7 +514,7 @@ static HI_S32 HIFB_DRV_Blit(HIFB_BUFFER_S *pSrcImg, HIFB_BUFFER_S *pDstImg,  HIF
                                                 pstOpt->bBlock,                 \
                                                 100,                            \
                                                 HI_FALSE,                       \
-                                                (TDE_FUNC_CB)pstOpt->pfnCallBack,\
+                                                pstOpt->pfnCallBack,\
                                                 pstOpt->pParam);
     }
     else

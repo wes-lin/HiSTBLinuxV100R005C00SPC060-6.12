@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -289,8 +290,10 @@ static const struct snd_kcontrol_new hisi_snd_controls[] =
     HISOC_SINGLE_OUTPUTDELAY("Output Delay", HI_OUTPUT_DELAY)
 };
 
-int hiaudio_volume_register(struct snd_soc_codec *codec)
+int hiaudio_volume_register(struct AIAO_CODEC *codec)
 {
+    int ret;
+
     hswvol = HI_KZALLOC(HI_ID_AO, sizeof(struct hiaudio_sw_volume), GFP_KERNEL);
     if (HI_NULL == hswvol)
     {
@@ -304,7 +307,12 @@ int hiaudio_volume_register(struct snd_soc_codec *codec)
     hswvol->v_capture = 30;
     hswvol->v_mute = 0;
     //hswvol->v_i2s = 99;
-    return snd_soc_add_codec_controls(codec, hisi_snd_controls, ARRAY_SIZE(hisi_snd_controls));
+    ret = aiao_add_controls(codec, hisi_snd_controls, ARRAY_SIZE(hisi_snd_controls));
+    if (ret) {
+        HI_KFREE(HI_ID_AO, hswvol);
+        hswvol = HI_NULL;
+    }
+    return ret;
 }
 
 void hiaudio_volume_unregister(void)

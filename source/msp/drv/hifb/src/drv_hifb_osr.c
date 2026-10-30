@@ -29,6 +29,7 @@ Date                    Author                Modification
 #include <linux/string.h>
 #include <linux/delay.h>
 #include <linux/file.h>
+#include <linux/dma-buf.h>
 #include <linux/slab.h>
 #include <linux/mm.h>
 
@@ -499,6 +500,52 @@ static HI_S32 hifb_compat_ioctl (struct fb_info *info, HI_U32 cmd, unsigned long
 #endif
 
 
+HI_VOID DRV_HIFB_BlitFinishNotify(HI_VOID *left, HI_VOID *right)
+{
+    (void)DRV_HIFB_BlitFinishCallBack(left, right);
+}
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0) && defined(CONFIG_DMA_SHARED_BUFFER)
+struct hi_fb_dmabuf_export { __u32 fd; __u32 flags; };
+#define HI_FB_IOGET_DMABUF _IOR('F', 0x21, struct hi_fb_dmabuf_export)
+static int hifb_export_ioctl(struct fb_info *info, unsigned long arg)
+{
+    struct hi_fb_dmabuf_export output;
+    struct dma_buf *buffer;
+    int fd;
+
+    if (copy_from_user(&output, (void __user *)arg, sizeof(output)))
+        return -EFAULT;
+    if (output.flags & ~O_CLOEXEC)
+        return -EINVAL;
+    fd = get_unused_fd_flags(output.flags);
+    if (fd < 0)
+        return fd;
+    buffer = hifb_dmabuf_export(info);
+    if (IS_ERR_OR_NULL(buffer)) {
+        put_unused_fd(fd);
+        return buffer ? PTR_ERR(buffer) : -ENODEV;
+    }
+    output.fd = fd;
+    if (copy_to_user((void __user *)arg, &output, sizeof(output))) {
+        dma_buf_put(buffer);
+        put_unused_fd(fd);
+        return -EFAULT;
+    }
+    fd_install(fd, buffer->file);
+    return 0;
+}
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static int hifb_physical_mmap(struct fb_info *info, struct vm_area_struct *vma)
+{
+    if (info->fix.smem_start > U32_MAX)
+        return -EINVAL;
+    return HI_DRV_MMZ_MmapBuffer(info->fix.smem_start, info->fix.smem_len, vma);
+}
+#endif
+
 static struct fb_ops s_sthifbops =
 {
     .owner          = THIS_MODULE,
@@ -513,13 +560,20 @@ static struct fb_ops s_sthifbops =
     .fb_ioctl       = hifb_ioctl,
     .fb_setcolreg   = hifb_setcolreg,
     .fb_setcmap     = hifb_setcmap,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    .fb_read        = fb_io_read,
+    .fb_write       = fb_io_write,
+    .fb_mmap        = hifb_physical_mmap,
+#endif
 #ifdef CFG_HIFB_SUPPORT_CONSOLE
     .fb_fillrect    = hifb_fillrect,
     .fb_copyarea    = hifb_copyarea,
     .fb_imageblit   = hifb_imageblit,
 #endif
 #ifdef CONFIG_DMA_SHARED_BUFFER
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     .fb_dmabuf_export = hifb_dmabuf_export,
+#endif
 #endif
 #ifdef CONFIG_GFX_MMU_SUPPORT
     .fb_mmap          = hifb_map_mem_kernel_to_user
@@ -2441,7 +2495,7 @@ static HI_S32 hifb_refresh_2buf(HI_U32 u32LayerId, HIFB_BUFFER_S *pstCanvasBuf)
     HI_GFX_Memset(&stBackBuf, 0, sizeof(stBackBuf));
 
     stBlitOpt.bCallBack = HI_TRUE;
-    stBlitOpt.pfnCallBack = (IntCallBack)DRV_HIFB_BlitFinishCallBack;
+    stBlitOpt.pfnCallBack = DRV_HIFB_BlitFinishNotify;
     stBlitOpt.pParam = &(pstPar->stBaseInfo.u32LayerID);
 
     DRV_HIFB_Lock(&pstPar->stBaseInfo.lock,&lockflag);
@@ -2994,7 +3048,7 @@ static HI_S32 hifb_refresh_2buf_3D(HI_U32 u32LayerId, HIFB_BUFFER_S *pstCanvasBu
     HI_GFX_Memset(&stBackBuf, 0, sizeof(stBackBuf));
 
     stBlitOpt.bCallBack = HI_TRUE;
-    stBlitOpt.pfnCallBack = (IntCallBack)DRV_HIFB_BlitFinishCallBack;
+    stBlitOpt.pfnCallBack = DRV_HIFB_BlitFinishNotify;
     stBlitOpt.pParam = &(pstPar->stBaseInfo.u32LayerID);
 
     DRV_HIFB_Lock(&pstPar->stBaseInfo.lock,&lockflag);
@@ -3676,6 +3730,10 @@ static HI_S32 hifb_ioctl(struct fb_info *info, HI_U32 cmd, unsigned long arg)
     pstPar = (HIFB_PAR_S *)info->par;
     HIFB_CHECK_NULLPOINTER_RETURN(pstPar,-EFAULT);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0) && defined(CONFIG_DMA_SHARED_BUFFER)
+    if (cmd == HI_FB_IOGET_DMABUF)
+        return hifb_export_ioctl(info, arg);
+#endif
     s32Cnt = atomic_read(&pstPar->stBaseInfo.ref_count);
     if (s32Cnt <= 0)
     {
@@ -6338,7 +6396,11 @@ static inline HI_S32 DRV_HIFB_RegisterFrameBuffer(HI_U32 u32LayerId)
 
     FbInfo->fix = gs_stDefFix;
     FbInfo->fbops = &s_sthifbops;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    FbInfo->flags = FBINFO_HWACCEL_YPAN | FBINFO_HWACCEL_XPAN;
+#else
     FbInfo->flags = FBINFO_FLAG_DEFAULT | FBINFO_HWACCEL_YPAN | FBINFO_HWACCEL_XPAN;
+#endif
     FbInfo->pseudo_palette = (HI_U8*)(FbInfo->par) + sizeof(HIFB_PAR_S);
     FbInfo->fix.smem_len = s_stLayer[u32LayerId].u32LayerSize;
 
@@ -6822,4 +6884,8 @@ EXPORT_SYMBOL(HIFB_DRV_IsFrameHit);
 module_init(HIFB_DRV_ModInit);
 module_exit(HIFB_DRV_ModExit);
 MODULE_LICENSE("GPL");
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+MODULE_IMPORT_NS(DMA_BUF);
 #endif

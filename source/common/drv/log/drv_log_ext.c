@@ -25,6 +25,9 @@
 static UMAP_DEVICE_S    g_srtuDbgDev;
 
 HI_S32 CMPI_LOG_Ioctl(struct inode *inode, struct file *file,
+                             HI_U32 cmd, HI_VOID *arg);
+
+HI_S32 CMPI_LOG_Ioctl(struct inode *inode, struct file *file,
                              HI_U32 cmd, HI_VOID *arg)
 {
     switch (cmd)

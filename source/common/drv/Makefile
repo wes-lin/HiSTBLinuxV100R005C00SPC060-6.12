@@ -141,6 +141,21 @@ ifeq ($(CFG_HI_TEE_SUPPORT),y)
 $(MOD_NAME_MMZ)-y += mmz/drv_tee_smmu_agent.o
 endif
 ###############################################################################
+# Explicit, physical-only 6.12 bring-up; the legacy 4.4 object list stays intact.
+ifeq ($(HISTB_MMZ_PHYSICAL),y)
+ifneq ($(VERSION).$(PATCHLEVEL),6.12)
+$(error HISTB_MMZ_PHYSICAL requires Linux 6.12)
+endif
+ifneq ($(CFG_HI_SMMU_SUPPORT),n)
+$(error Physical MMZ requires CFG_HI_SMMU_SUPPORT=n)
+endif
+ifneq ($(CFG_HI_TEE_SUPPORT),n)
+$(error Physical MMZ requires CFG_HI_TEE_SUPPORT=n)
+endif
+$(MOD_NAME_MMZ)-y := mmz/modern/mmz_dma.o mmz/modern/mmz_stream.o mmz/modern/mmz_dmabuf.o mmz/modern/mmz_core.o \
+                     mmz/modern/mmz_kapi.o mmz/modern/mmz_user.o
+endif
+
 obj-$(HI_DRV_BUILDTYPE) += $(MOD_NAME_MEDIA).o $(MOD_NAME_MMZ).o $(MOD_NAME_CMN).o
 
 BUILD_DIR := $(HI_OUT_DIR)/$(OBJ_NAME)/$(subst $(SDK_DIR)/,,$(CURDIR))

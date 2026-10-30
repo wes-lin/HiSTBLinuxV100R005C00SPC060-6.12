@@ -55,7 +55,7 @@ static HI_VOID SrmToLittleEndian(HI_U8 *pu8Data,HI_U32 u32Len)
             HDMI_WARN("u32Len =%u\n",u32Len);
         }
 
-        for (i=0; (i<u32Len) && (pu8Data+i); i+=4)
+        for (i = 0; pu8Data && i <= u32Len && u32Len - i >= 4; i += 4)
         {
             u8Tmp = pu8Data[i+0];
             pu8Data[i+0] = pu8Data[i+3];

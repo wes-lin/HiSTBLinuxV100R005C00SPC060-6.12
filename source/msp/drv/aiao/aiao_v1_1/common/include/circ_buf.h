@@ -18,7 +18,8 @@
 #define __CIRC_BUF_H__
 
 #ifndef HI_AIAO_CBB
-#include <asm/uaccess.h>
+#include <linux/mm.h>
+#include <linux/uaccess.h>
 #endif
 
 #include <linux/string.h>

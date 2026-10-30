@@ -1,3 +1,13 @@
+#if defined(__KERNEL__)
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define VDP_IOREMAP ioremap
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
+#else
+#define VDP_IOREMAP ioremap_nocache
+#endif
 /******************************************************************************
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
 ******************************************************************************
@@ -49,6 +59,9 @@ extern "C" {
     global object
 ******************************************************************************/
 static volatile HI_S32 s_s32DisplayGlobalFlag = DISP_DEVICE_STATE_CLOSE;
+#if defined(HI_MEDIA_COLD_BOOT) && defined(HI_DISP_BUILD_FULL)
+static HI_BOOL s_disp_irq_registered;
+#endif
 DISP_DEV_S s_stDisplayDevice;
 
 /* OPTM ISR handle */
@@ -1889,6 +1902,12 @@ HI_S32 DISP_Init(HI_VOID)
     HI_DRV_DISP_VERSION_S stDispVersion;
     HI_S32 nRet;
     HI_DRV_PDM_DISP_PARAM_S stPdmDispParam;
+#ifdef HI_MEDIA_COLD_BOOT
+    HI_BOOL da_initialized = HI_FALSE;
+#ifdef HI_DISP_BUILD_FULL
+    HI_BOOL isr_initialized = HI_FALSE;
+#endif
+#endif
 
     if (s_s32DisplayGlobalFlag != DISP_DEVICE_STATE_CLOSE)
     {
@@ -1902,8 +1921,19 @@ HI_S32 DISP_Init(HI_VOID)
     DISP_MEMSET(&s_stDisplayDevice, 0, sizeof(DISP_DEV_S));
 
 #ifndef __DISP_PLATFORM_BOOT__
-    g_pu32DispUboot2KernelFlag = ioremap_nocache(DISP_USED_COMMON_REGISTER, sizeof(HI_U32));
-    pVdpComReg = ioremap_nocache(VDP_ANALOG_CTRL_ADDR, sizeof(S_VDP_COM_REGS_TYPE));
+    g_pu32DispUboot2KernelFlag = VDP_IOREMAP(DISP_USED_COMMON_REGISTER, sizeof(HI_U32));
+    pVdpComReg = VDP_IOREMAP(VDP_ANALOG_CTRL_ADDR, sizeof(S_VDP_COM_REGS_TYPE));
+#ifdef HI_MEDIA_COLD_BOOT
+    if (!g_pu32DispUboot2KernelFlag || !pVdpComReg) {
+        if (g_pu32DispUboot2KernelFlag)
+            iounmap(g_pu32DispUboot2KernelFlag);
+        if (pVdpComReg)
+            iounmap(pVdpComReg);
+        g_pu32DispUboot2KernelFlag = HI_NULL;
+        pVdpComReg = HI_NULL;
+        return -ENOMEM;
+    }
+#endif
 #else
     g_pu32DispUboot2KernelFlag = (volatile HI_U32 *)DISP_USED_COMMON_REGISTER;
     pVdpComReg = (S_VDP_COM_REGS_TYPE *)VDP_ANALOG_CTRL_ADDR;
@@ -1929,6 +1959,9 @@ HI_S32 DISP_Init(HI_VOID)
         goto __ERR_EXIT__;
     }
 
+#ifdef HI_MEDIA_COLD_BOOT
+    da_initialized = HI_TRUE;
+#endif
     GetPdmDispParam(&stPdmDispParam);
 
     // s2 inited display
@@ -1939,6 +1972,11 @@ HI_S32 DISP_Init(HI_VOID)
 
 #ifdef HI_DISP_BUILD_FULL
     nRet = DISP_ISR_Init();
+#ifdef HI_MEDIA_COLD_BOOT
+    if (nRet != HI_SUCCESS)
+        goto __ERR_EXIT__;
+    isr_initialized = HI_TRUE;
+#endif
 #endif
 
     DispResetHardware();
@@ -1973,9 +2011,16 @@ HI_S32 DISP_Init(HI_VOID)
     {
         DISP_ERROR("DISP registe IRQ failed!\n");
         nRet = HI_ERR_DISP_CREATE_ERR;
+#ifdef HI_MEDIA_COLD_BOOT
+        goto __RELEASE_RESOURCE_EXIT__;
+#else
         goto __ERR_EXIT__;
+#endif
     }
 
+#ifdef HI_MEDIA_COLD_BOOT
+    s_disp_irq_registered = HI_TRUE;
+#endif
     if (HI_SUCCESS != HI_DRV_SYS_SetIrqAffinity(HI_ID_DISP, DISP_INT_NUMBER, "vdp"))
     {
         DISP_ERROR("Set Display Irq Affinity Failed.\n");
@@ -1985,14 +2030,35 @@ HI_S32 DISP_Init(HI_VOID)
     return HI_SUCCESS;
 
 __RELEASE_RESOURCE_EXIT__:
+#ifdef HI_MEDIA_COLD_BOOT
+    if (s_s32DisplayGlobalFlag == DISP_DEVICE_STATE_OPEN) {
+        DISP_DeInit();
+        return nRet;
+    }
+#endif
 #ifndef __DISP_PLATFORM_BOOT__
     (HI_VOID)DispDestroyProcessThread();
     DRV_VBI_DeInit();
 #endif
 __ERR_EXIT__:
+#ifdef HI_MEDIA_COLD_BOOT
+#ifdef HI_DISP_BUILD_FULL
+    if (isr_initialized)
+        DISP_ISR_DeInit();
+#endif
+    if (da_initialized)
+        DISP_DA_DeInit();
+#endif
     /*ua deinit is not neccessary yet.*/
     DISP_HAL_DeInit();
-
+#ifdef HI_MEDIA_COLD_BOOT
+    if (g_pu32DispUboot2KernelFlag)
+        iounmap(g_pu32DispUboot2KernelFlag);
+    if (pVdpComReg)
+        iounmap(pVdpComReg);
+    g_pu32DispUboot2KernelFlag = HI_NULL;
+    pVdpComReg = HI_NULL;
+#endif
     return nRet;
 }
 
@@ -2009,6 +2075,10 @@ HI_S32 DISP_DeInit(HI_VOID)
     }
 
     DISP_PRINT("DISP_DeInit 002\n");
+#ifdef HI_MEDIA_COLD_BOOT
+    DispDestroyProcessThread();
+    DRV_VBI_DeInit();
+#endif
 
     // s2 inited display
     for (eDisp = HI_DRV_DISPLAY_0; eDisp < HI_DRV_DISPLAY_2; eDisp++)
@@ -2023,7 +2093,14 @@ HI_S32 DISP_DeInit(HI_VOID)
 
 #ifdef HI_DISP_BUILD_FULL
 
+#ifdef HI_MEDIA_COLD_BOOT
+    if (s_disp_irq_registered) {
+        osal_free_irq(DISP_INT_NUMBER, "vdp", &g_DispIrqHandle);
+        s_disp_irq_registered = HI_FALSE;
+    }
+#else
     osal_free_irq(DISP_INT_NUMBER, "vdp", &g_DispIrqHandle);
+#endif
     DISP_ISR_DeInit();
     DISP_PRINT("DISP_DeInit 004\n");
 
@@ -2033,10 +2110,12 @@ HI_S32 DISP_DeInit(HI_VOID)
     DISP_HAL_DeInit();
 
 
+#ifndef HI_MEDIA_COLD_BOOT
     if (HI_SUCCESS != DispDestroyProcessThread())
     {
         DISP_ERROR("DispCreatProcessThread failed!");
     }
+#endif
 
     DISP_MEMSET(&s_stDisplayDevice, 0, sizeof(DISP_DEV_S));
 
@@ -5029,7 +5108,7 @@ HI_S32  DRV_DISP_O5_SetSignal(HI_U32 u32DacType, HI_U32 flag)
 
 HI_S32  DRV_DISP_O5_SetMacv(HI_BOOL bEnable)
 {
-    HI_U32     u32macv[5];
+    HI_U32     u32macv[5] = {0};
     HI_S32      ret;
 
     g_O5_u8MacvFlag = bEnable;
@@ -5038,7 +5117,7 @@ HI_S32  DRV_DISP_O5_SetMacv(HI_BOOL bEnable)
     if (bEnable)
         memcpy(u32macv, g_O5_u8MacvTable, 5);
     else
-        memset(u32macv, 0x0, 5);
+        memset(u32macv, 0x0, sizeof(u32macv));
 
     ret = DISP_SetMacrovision(HI_DRV_DISPLAY_0, HI_DRV_DISP_MACROVISION_CUSTOMER);
 

@@ -1,9 +1,9 @@
 #================================================================
-#   Linux 6.12 kernel build targets (parallel to main Makefile)
+#   Linux 6.12 kernel build targets for Hi3798MV200 (ARM64)
 #   Usage:
-#     make -f Makefile.6.12 kernel612_prepare
 #     make -f Makefile.6.12 kernel612_defconfig
 #     make -f Makefile.6.12 kernel612
+#     make -f Makefile.6.12 kernel612_fip
 #     make -f Makefile.6.12 kernel612_clean
 #================================================================
 
@@ -17,14 +17,32 @@ HI_OUT_DIR := $(SDK_DIR)/out/hi3798mv200_6.12
 export PATH := $(HI_TOOLCHAIN_DIR)/bin:$(PATH)
 
 CROSS_COMPILE := $(CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX)-
-ARCH := arm
+ARCH := arm64
 KERNEL_OUT := $(HI_OUT_DIR)/kernel
 KERNEL_BUILD := $(HI_KERNEL_DIR)/.build
 
 NPROCS := $(shell nproc)
 
-.PHONY: kernel612_prepare kernel612_defconfig kernel612 kernel612_dtb kernel612_clean \
-        kernel612_menuconfig kernel612_info kernel612_toolchain_check
+DTB := $(HI_KERNEL_6_12_DTB)
+DTB_PATH := $(KERNEL_BUILD)/arch/$(ARCH)/boot/dts/hisilicon/$(DTB)
+IMAGE := $(KERNEL_BUILD)/arch/$(ARCH)/boot/Image
+UIMAGE := $(KERNEL_OUT)/uImage
+LOADADDR := $(HI_KERNEL_6_12_LOADADDR)
+UIMAGE_NAME := Linux-6.12.0_hi3798mv200
+
+# Existing vendor FIP used to reuse the working BL31 (ATF) binary.
+# Override on the command line if the file lives elsewhere.
+VENDOR_FIP ?= $(SDK_DIR)/out/hi3798mv200/hi3798mv2dmo/image/emmc_image/hi_kernel.bin
+# Prebuilt BL31 (ATF) from the vendor 4.4 build; same binary that is inside
+# VENDOR_FIP. Used as BL31 when creating the new FIP.
+BL31_BIN ?= $(SDK_DIR)/out/hi3798mv200/hi3798mv2dmo/obj64/source/kernel/arm-trusted-firmware/build/hi3798mv200/debug/bl31.bin
+# The vendor ATF tree is the old release that ships fip_create (not fiptool).
+FIPTOOL ?= $(HI_KERNEL_DIR)/../arm-trusted-firmware/tools/fip_create/fip_create
+
+.PHONY: kernel612_prepare kernel612_defconfig kernel612 kernel612_image \
+        kernel612_uimage kernel612_fip kernel612_dtb kernel612_clean \
+        kernel612_distclean kernel612_menuconfig kernel612_info \
+        kernel612_toolchain_check
 
 #----------------------------------------------------------------
 # Sanity check: toolchain must exist
@@ -38,36 +56,95 @@ kernel612_toolchain_check:
 	@echo "Toolchain OK: $(HI_TOOLCHAIN_DIR)"
 
 #----------------------------------------------------------------
-# Prepare: create output dirs, link defconfig
+# Prepare output dirs
 #----------------------------------------------------------------
 kernel612_prepare: kernel612_toolchain_check
 	@mkdir -p $(HI_OUT_DIR) $(KERNEL_OUT) $(KERNEL_BUILD)
-	@if [ ! -f $(HI_KERNEL_DIR)/arch/arm/configs/$(HI_KERNEL_6_12_DEFCONFIG) ]; then \
-		echo "WARNING: $(HI_KERNEL_6_12_DEFCONFIG) not found in arch/arm/configs/"; \
-		echo "         please run 'make -f Makefile.6.12 kernel612_defconfig' first"; \
-	fi
 
 #----------------------------------------------------------------
-# Generate defconfig for hi3798mv200 on 6.12
+# Generate defconfig
 #----------------------------------------------------------------
 kernel612_defconfig: kernel612_prepare
 	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
 		O=$(KERNEL_BUILD) $(HI_KERNEL_6_12_DEFCONFIG)
 
 #----------------------------------------------------------------
-# Build zImage + dtb
+# Build Image + dtb (ARM64)
 #----------------------------------------------------------------
 kernel612: kernel612_prepare
 	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
-		O=$(KERNEL_BUILD) -j$(NPROCS) zImage dtbs modules
+		O=$(KERNEL_BUILD) -j$(NPROCS) Image dtbs
 	@mkdir -p $(KERNEL_OUT)
-	@cp -v $(KERNEL_BUILD)/arch/arm/boot/zImage $(KERNEL_OUT)/
-	@cp -v $(KERNEL_BUILD)/arch/arm/boot/dts/hisilicon/$(HI_KERNEL_6_12_DTB) $(KERNEL_OUT)/ 2>/dev/null || true
+	@cp -v $(IMAGE) $(KERNEL_OUT)/
+	@cp -v $(DTB_PATH) $(KERNEL_OUT)/
+	@$(MAKE) -f Makefile.6.12 kernel612_uimage
 	@echo "================================================================"
-	@echo " Kernel 6.12 build done"
-	@echo " zImage: $(KERNEL_OUT)/zImage"
-	@echo " dtb   : $(KERNEL_OUT)/$(HI_KERNEL_6_12_DTB)"
+	@echo " Kernel 6.12 ARM64 build done"
+	@echo " Image     : $(KERNEL_OUT)/Image"
+	@echo " dtb       : $(KERNEL_OUT)/$(DTB)"
+	@echo " uImage    : $(KERNEL_OUT)/uImage  (Image + appended DTB)"
+	@echo " FIP       : make -f Makefile.6.12 kernel612_fip  -> hi_kernel.bin"
 	@echo "================================================================"
+
+#----------------------------------------------------------------
+# uImage: pad Image to _kernel_size_le, wrap with mkimage, append DTB.
+#
+# The DTB must NOT live inside the kernel's BSS: early_map_kernel()
+# does memset(__bss_start, 0, init_pg_end - __bss_start) *before* it
+# parses /chosen, so a DTB appended right after the raw file size
+# (which ends at __bss_start) would be zeroed and the kernel would
+# hang silently before earlycon.
+#
+# arm64 Image offset 0x10 holds _kernel_size_le (= _end - _text,
+# includes BSS).  Pad the payload to that size so fastboot's
+# image_get_image_end() (64 + ih_size) points *past* _end.
+#----------------------------------------------------------------
+kernel612_uimage:
+	@test -f $(IMAGE) || { echo "ERROR: $(IMAGE) not built"; exit 1; }
+	@test -f $(DTB_PATH) || { echo "ERROR: $(DTB_PATH) not built"; exit 1; }
+	@mkdir -p $(KERNEL_OUT)
+	@cd $(KERNEL_BUILD)/arch/$(ARCH)/boot && \
+		rm -f Image.pad && \
+		PAD=$$(python3 -c "import struct;d=open('Image','rb').read(24);print(struct.unpack('<Q',d[16:24])[0])") && \
+		FILESZ=$$(stat -c%s Image) && \
+		if [ "$$PAD" -lt "$$FILESZ" ]; then PAD=$$FILESZ; fi && \
+		cp Image Image.pad && \
+		truncate -s $$PAD Image.pad && \
+		mkimage -A arm64 -O linux -T kernel -C none \
+			-a $(LOADADDR) -e $(LOADADDR) \
+			-n "$(UIMAGE_NAME)" -d Image.pad $(UIMAGE).tmp >/dev/null && \
+		cat $(DTB_PATH) >> $(UIMAGE).tmp && \
+		mv $(UIMAGE).tmp $(UIMAGE)
+	@echo "built $(UIMAGE) ($$(stat -c%s $(UIMAGE)) bytes, payload padded to _kernel_size_le)"
+
+#----------------------------------------------------------------
+# FIP: BL31 + BL33(uImage), packed with the vendor fip_create.
+# BL31 is the known-good ATF binary from the vendor 4.4 build.
+#----------------------------------------------------------------
+kernel612_fip: kernel612_uimage
+	@if [ ! -x $(FIPTOOL) ]; then \
+		echo "ERROR: fip_create not found: $(FIPTOOL)"; \
+		echo "       build it: make -C $(HI_KERNEL_DIR)/../arm-trusted-firmware/tools/fip_create"; \
+		exit 1; \
+	fi
+	@if [ -f "$(BL31_BIN)" ]; then \
+		echo "using BL31: $(BL31_BIN)"; \
+		cp -f $(BL31_BIN) $(HI_OUT_DIR)/bl31.bin; \
+	else \
+		echo "BL31 not found at $(BL31_BIN), extracting from vendor FIP"; \
+		test -f $(VENDOR_FIP) || { echo "ERROR: vendor FIP not found: $(VENDOR_FIP)"; exit 1; }; \
+		python3 $(SDK_DIR)/scripts/kernel612-extract-bl31.py \
+			$(VENDOR_FIP) $(HI_OUT_DIR)/bl31.bin; \
+	fi
+	@rm -f $(HI_OUT_DIR)/hi_kernel.bin
+	@$(FIPTOOL) --bl31 $(HI_OUT_DIR)/bl31.bin --bl33 $(UIMAGE) $(HI_OUT_DIR)/hi_kernel.bin
+	@python3 $(SDK_DIR)/scripts/kernel612-align-fip.py $(HI_OUT_DIR)/hi_kernel.bin
+	@cp -v $(HI_OUT_DIR)/hi_kernel.bin $(KERNEL_OUT)/hi_kernel.bin
+	@TS=$$(date +%Y%m%d_%H%M%S); \
+		cp -f $(HI_OUT_DIR)/hi_kernel.bin $(HI_OUT_DIR)/hi_kernel_$$TS.bin; \
+		echo "timestamped copy: $(HI_OUT_DIR)/hi_kernel_$$TS.bin"; \
+		sha256sum $(HI_OUT_DIR)/hi_kernel_$$TS.bin
+	@echo "built $(HI_OUT_DIR)/hi_kernel.bin ($$(stat -c%s $(HI_OUT_DIR)/hi_kernel.bin) bytes)"
 
 kernel612_dtb: kernel612_prepare
 	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
@@ -84,7 +161,8 @@ kernel612_menuconfig: kernel612_prepare
 # Clean
 #----------------------------------------------------------------
 kernel612_clean:
-	$(MAKE) -C $(HI_KERNEL_DIR) O=$(KERNEL_BUILD) clean
+	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
+		O=$(KERNEL_BUILD) clean
 	rm -rf $(KERNEL_OUT)
 
 kernel612_distclean:
@@ -98,8 +176,10 @@ kernel612_info:
 	@echo "HI_KERNEL_DIR       = $(HI_KERNEL_DIR)"
 	@echo "HI_TOOLCHAIN_DIR    = $(HI_TOOLCHAIN_DIR)"
 	@echo "CROSS_COMPILE       = $(CROSS_COMPILE)"
+	@echo "ARCH                = $(ARCH)"
 	@echo "KERNEL_BUILD        = $(KERNEL_BUILD)"
 	@echo "HI_OUT_DIR          = $(HI_OUT_DIR)"
 	@echo "DEFCONFIG           = $(HI_KERNEL_6_12_DEFCONFIG)"
-	@echo "DTB                 = $(HI_KERNEL_6_12_DTB)"
+	@echo "DTB                 = $(DTB)"
+	@echo "LOADADDR            = $(LOADADDR)"
 	@echo "NPROCS              = $(NPROCS)"

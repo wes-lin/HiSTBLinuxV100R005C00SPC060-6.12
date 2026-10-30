@@ -32,6 +32,8 @@
                       SNDRV_PCM_FMTBIT_S24_LE)
 #define CMD_START  0xa
 #define CMD_STOP   0xb
+#define CMD_PAUSE  0xc
+#define CMD_UNPAUSE 0xd
 #define AI_RATES SNDRV_PCM_RATE_48000
 
 struct aiao_hwparams

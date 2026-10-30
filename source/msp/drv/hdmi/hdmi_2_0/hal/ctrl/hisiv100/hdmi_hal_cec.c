@@ -860,6 +860,9 @@ HI_VOID CecMachCallBack(HI_VOID *pData)
                 break;
             }
             /*if pstCecInfo->u8PingIndex >= pstCecInfo->u8PingTotalCnt, then continue execute case CEC_MACH_PING_WAIT_DONE*/
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+            fallthrough;
+#endif
         case CEC_MACH_PING_WAIT_DONE:
             enMachStatus = CEC_MACH_PING_WAIT_DONE;
             CecPingCheck(pstCecInfo, &enMachStatus);
@@ -1081,7 +1084,11 @@ HI_S32 HAL_HDMI_CecNetGet(HDMI_DEVICE_ID_E enHdmiId,HI_U8 *pu8PhyAddr)
     CEC_NULL_CHK(pu8PhyAddr);
 
     HDMI_MEMCPY(pstCecInfo->stDrvInfo.au8PhysicalAddr, pu8PhyAddr, 4);
-    HDMI_MEMSET(pstCecInfo->enPingAddrSequence, CEC_LOGICALADD_BUTT, CEC_LOGICALADD_BUTT);
+    {
+        unsigned int index;
+        for (index = 0; index < ARRAY_SIZE(pstCecInfo->enPingAddrSequence); index++)
+            pstCecInfo->enPingAddrSequence[index] = CEC_LOGICALADD_BUTT;
+    }
     HDMI_MEMSET(pstCecInfo->stDrvInfo.au8Network, HI_FALSE, CEC_LOGICALADD_BUTT);
 
     pstCecInfo->u8PingIndex           = 0;

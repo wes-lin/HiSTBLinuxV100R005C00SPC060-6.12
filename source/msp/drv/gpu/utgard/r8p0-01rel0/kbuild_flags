@@ -88,7 +88,11 @@ else
 BUILD=release
 endif
 
+ifeq ($(CONFIG_TRACEPOINTS),y)
 HI_GPU_PROFILING=y
+else
+HI_GPU_PROFILING=n
+endif
 HI_GPU_INTERNAL_PROFILING=n
 
 #profiling

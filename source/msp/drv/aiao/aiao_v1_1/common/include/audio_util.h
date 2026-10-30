@@ -92,10 +92,10 @@ HI_S32          AUTIL_SetBitZeroOrOne(HI_U32* pu32Val, HI_U32 u32Bit, HI_U32 u32
 HI_U32          AUTIL_BclkFclkDiv(HI_UNF_I2S_MCLK_SEL_E enMclkSel, HI_UNF_I2S_BCLK_SEL_E enBclkSel);
 HI_U32          AUTIL_MclkFclkDiv(HI_UNF_I2S_MCLK_SEL_E enMclkSel);
 
-const AIAO_TRACK_MODE_E AUTIL_TrackModeTransform(HI_UNF_TRACK_MODE_E enMode);
+AIAO_TRACK_MODE_E AUTIL_TrackModeTransform(HI_UNF_TRACK_MODE_E enMode);
 #ifdef HI_PROC_SUPPORT
 const HI_CHAR *AUTIL_Port2Name(HI_UNF_SND_OUTPUTPORT_E enPort);
-const HI_UNF_SND_OUTPUTPORT_E AUTIL_PortName2Port(HI_CHAR *pcName);
+HI_UNF_SND_OUTPUTPORT_E AUTIL_PortName2Port(HI_CHAR *pcName);
 const HI_CHAR *AUTIL_AiPort2Name(HI_UNF_AI_E enAiPort);
 const HI_CHAR *AUTIL_TrackMode2Name(HI_UNF_TRACK_MODE_E enMode);
 const HI_CHAR *AUTIL_HdmiMode2Name(HI_UNF_SND_HDMI_MODE_E enMode);
@@ -113,7 +113,7 @@ const HI_CHAR *AUTIL_ArcMode2Name(HI_UNF_SND_ARC_AUDIO_MODE_E enMode);
 const HI_CHAR *AUTIL_EdidFormat2Name(HI_UNF_EDID_AUDIO_FORMAT_CODE_E enFmt);
 #endif
 const HI_CHAR *AUTIL_PEQType2Name(HI_UNF_PEQ_FILTER_TYPE_E enFltType);
-const HI_UNF_PEQ_FILTER_TYPE_E AUTIL_PEQTypeName2Type(HI_CHAR *pcName);
+HI_UNF_PEQ_FILTER_TYPE_E AUTIL_PEQTypeName2Type(HI_CHAR *pcName);
 #endif
 HI_VOID         AUTIL_OS_GetTime(HI_U32* t_ms);
 

@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -100,7 +101,7 @@ static const struct snd_pcm_hardware ao_hardware =
     SNDRV_PCM_INFO_MMAP_VALID |
     SNDRV_PCM_INFO_INTERLEAVED |
     SNDRV_PCM_INFO_BLOCK_TRANSFER |
-    SNDRV_PCM_INFO_RESUME,
+    SNDRV_PCM_INFO_RESUME | SNDRV_PCM_INFO_PAUSE,
     .formats        = SNDRV_PCM_FMTBIT_S16_LE |
     SNDRV_PCM_FMTBIT_S24_LE,
     .channels_min       = 2,
@@ -194,8 +195,8 @@ static irqreturn_t IsrAIFunc(AIAO_PORT_ID_E enPortID, HI_U32 u32IntRawStatus, vo
 {
     struct snd_pcm_substream* substream = dev_id;
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
 
     unsigned int readpos = had->sthwparam_ai.period_size * had->sthwparam_ai.frame_size;
 
@@ -301,8 +302,8 @@ static irqreturn_t DmaIsr(AIAO_TIMER_ID_E enTimerID, void* dev_id)
 {
     struct snd_pcm_substream* substream = dev_id;
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     ATRPP();
 
     if (unlikely(!substream))
@@ -350,11 +351,30 @@ static irqreturn_t DmaIsr(AIAO_TIMER_ID_E enTimerID, void* dev_id)
 }
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static void aiao_pcm_quiesce(struct snd_pcm_substream *substream, struct hiaudio_data *had)
+{
+    if (substream->stream != SNDRV_PCM_STREAM_PLAYBACK)
+        return;
+    /* Drain a queued START before stopping the timer it may have started. */
+    if (had->workq)
+        flush_workqueue(had->workq);
+    atomic_set(&had->atmTrackState, 0);
+#ifdef HI_ALSA_HRTIMER_SUPPORT
+    HRTimerDestory(had);
+#else
+    if (had->hTimerHandle != INITIAL_VALUE)
+        HI_DRV_Timer_SetEnable(had->hTimerHandle, HI_FALSE);
+#endif
+}
+#endif
+
 static void CmdIoTask(struct work_struct* work)
 {
     struct hiaudio_data* had =
         container_of(work, struct hiaudio_data, work);
     HI_S32 s32Ret = 0;
+    HI_U32 command = READ_ONCE(had->u32Cmd);
     ATRP();
 
     if (INITIAL_VALUE == had->u32TrackId)
@@ -362,7 +382,7 @@ static void CmdIoTask(struct work_struct* work)
         ATRP();
         return;
     }
-    if (CMD_START == had->u32Cmd)
+    if (CMD_START == command)
     {
         ATRC("CmdIoTask start track\n");
         had->bTriggerStartOK = HI_TRUE;
@@ -464,7 +484,31 @@ static void CmdIoTask(struct work_struct* work)
         }
 #endif
     }
-    else if (CMD_STOP == had->u32Cmd)
+    else if (CMD_PAUSE == command)
+    {
+#ifdef HI_ALSA_HRTIMER_SUPPORT
+        HRTimerDestory(had);
+#endif
+        s32Ret = HI_DRV_AO_Track_Pause(had->u32TrackId);
+        if (s32Ret) HI_ERR_AO("ALSA track pause failed %#x\n", s32Ret);
+    }
+    else if (CMD_UNPAUSE == command)
+    {
+        /* Resume retained audio/ring position; START's Flush and first-frame
+         * initialization would discard queued audio and reset the pointer. */
+        s32Ret = HI_DRV_AO_Track_Start(had->u32TrackId);
+        if (!s32Ret)
+        {
+            atomic_set(&had->atmTrackState, 1);
+#ifdef HI_ALSA_HRTIMER_SUPPORT
+            HRTimerStart(had);
+#else
+            HI_DRV_Timer_SetEnable(had->hTimerHandle, HI_TRUE);
+#endif
+        }
+        else HI_ERR_AO("ALSA track resume failed %#x\n", s32Ret);
+    }
+    else if (CMD_STOP == command)
     {
         ATRC("CmdIoTask stop track\n");
 #ifdef HI_ALSA_HRTIMER_SUPPORT
@@ -480,17 +524,21 @@ static void CmdIoTask(struct work_struct* work)
     }
     else
     {
-        HI_ERR_AO("ALSA trigger InVaild cmd: 0x%x\n", had->u32Cmd);
+        HI_ERR_AO("ALSA trigger InVaild cmd: 0x%x\n", command);
     }
 }
 
 static int hi_dma_prepare(struct snd_pcm_substream* substream)
 {
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     HI_S32 s32Ret = 0;
     ATRP();
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    aiao_pcm_quiesce(substream, had);
+#endif
+
 
 #ifdef HI_ALSA_AI_SUPPORT
     if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
@@ -543,8 +591,8 @@ static int hi_dma_prepare(struct snd_pcm_substream* substream)
 static int hi_dma_trigger(struct snd_pcm_substream* substream, int cmd)
 {
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     HI_S32 s32Ret = 0;
     ATRP();
 
@@ -552,11 +600,10 @@ static int hi_dma_trigger(struct snd_pcm_substream* substream, int cmd)
     {
         case SNDRV_PCM_TRIGGER_RESUME:
         case SNDRV_PCM_TRIGGER_START:
-        case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
             if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
             {
                 ATRP();
-                had->u32Cmd = CMD_START;
+                WRITE_ONCE(had->u32Cmd, CMD_START);
                 queue_work(had->workq, &had->work);
             }
 #ifdef HI_ALSA_AI_SUPPORT
@@ -575,9 +622,22 @@ static int hi_dma_trigger(struct snd_pcm_substream* substream, int cmd)
             }
 #endif
             break;
+        case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+        case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+            if (substream->stream != SNDRV_PCM_STREAM_PLAYBACK) return -EINVAL;
+            if (cmd == SNDRV_PCM_TRIGGER_PAUSE_PUSH)
+            {
+                atomic_set(&had->atmTrackState, 0);
+#ifndef HI_ALSA_HRTIMER_SUPPORT
+                HI_DRV_Timer_SetEnable(had->hTimerHandle, HI_FALSE);
+#endif
+                WRITE_ONCE(had->u32Cmd, CMD_PAUSE);
+            }
+            else WRITE_ONCE(had->u32Cmd, CMD_UNPAUSE);
+            queue_work(had->workq, &had->work);
+            break;
         case SNDRV_PCM_TRIGGER_SUSPEND:
         case SNDRV_PCM_TRIGGER_STOP:
-        case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
             if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
             {
                 ATRP();
@@ -585,7 +645,7 @@ static int hi_dma_trigger(struct snd_pcm_substream* substream, int cmd)
 #ifndef HI_ALSA_HRTIMER_SUPPORT
                 HI_DRV_Timer_SetEnable(had->hTimerHandle, HI_FALSE);
 #endif
-                had->u32Cmd = CMD_STOP;
+                WRITE_ONCE(had->u32Cmd, CMD_STOP);
                 queue_work(had->workq, &had->work);
             }
 #ifdef HI_ALSA_AI_SUPPORT
@@ -648,8 +708,8 @@ static snd_pcm_uframes_t hi_dma_pointer(struct snd_pcm_substream* substream)
 {
     struct snd_pcm_runtime* runtime = substream->runtime;
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     snd_pcm_uframes_t frame_offset = 0;
     unsigned int bytes_offset = 0;
 
@@ -697,8 +757,8 @@ static int hi_dma_hwparams(struct snd_pcm_substream* substream,
     unsigned int buffer_bytes;
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
     struct snd_pcm_runtime* runtime = substream->runtime;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     HI_S32 s32Ret = 0;
 
 #ifdef HI_ALSA_AI_SUPPORT
@@ -874,6 +934,13 @@ err_AllocateDma:
 
 static int hi_dma_hwfree(struct snd_pcm_substream* substream)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct snd_soc_pcm_runtime *rtd = substream->private_data;
+    struct hiaudio_data *had = aiao_platform_data(aiao_runtime_platform(rtd));
+
+    aiao_pcm_quiesce(substream, had);
+#endif
+
     ATRP();
     //todo NULL pointer when timer
     snd_pcm_lib_free_pages(substream);
@@ -883,8 +950,8 @@ static int hi_dma_hwfree(struct snd_pcm_substream* substream)
 static int hi_dma_open(struct snd_pcm_substream* substream)
 {
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     HI_S32 s32Ret = 0;
 
     ATRP();
@@ -903,6 +970,8 @@ static int hi_dma_open(struct snd_pcm_substream* substream)
 
     //interrupt by step
     s32Ret = snd_pcm_hw_constraint_integer(substream->runtime, SNDRV_PCM_HW_PARAM_PERIODS);
+    if (s32Ret < 0)
+        return s32Ret;
     if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
     {
         HI_UNF_SND_ATTR_S stSndAttr;
@@ -981,6 +1050,7 @@ static int hi_dma_open(struct snd_pcm_substream* substream)
         if (NULL == had->workq)
         {
             HI_ERR_AO("workqueue create Failed!");
+            s32Ret = -ENOMEM;
             goto ERR_TRACK_CREAT_EXT;
         }
         INIT_WORK(&had->work, CmdIoTask);
@@ -1042,10 +1112,14 @@ ERR_SND_INIT_EXT:
 static int hi_dma_close(struct snd_pcm_substream* substream)
 {
     struct snd_soc_pcm_runtime* soc_rtd = substream->private_data;
-    struct snd_soc_platform* platform = soc_rtd->platform;
-    struct hiaudio_data* had = snd_soc_platform_get_drvdata(platform);
+    struct AIAO_PLATFORM* platform = aiao_runtime_platform(soc_rtd);
+    struct hiaudio_data* had = aiao_platform_data(platform);
     HI_S32 s32Ret = 0;
     ATRP();
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    aiao_pcm_quiesce(substream, had);
+#endif
+
 #ifdef HI_ALSA_AI_SUPPORT
     if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
     {
@@ -1127,6 +1201,7 @@ static int hi_dma_ack(struct snd_pcm_substream* substream)
     return 0;
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 static struct snd_pcm_ops hi_dma_ops =
 {
     .open = hi_dma_open,
@@ -1141,6 +1216,8 @@ static struct snd_pcm_ops hi_dma_ops =
     .ack = hi_dma_ack,
 };
 
+#endif
+
 static int hi_dma_pcm_new(struct snd_soc_pcm_runtime* rtd)
 {
     struct snd_pcm* pcm = rtd->pcm;
@@ -1150,7 +1227,11 @@ static int hi_dma_pcm_new(struct snd_soc_pcm_runtime* rtd)
         pcm->streams[SNDRV_PCM_STREAM_CAPTURE].substream)
     {
 
-#if defined(__aarch64__) && !defined(HI_ALSA_AI_SUPPORT)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0) && !defined(HI_ALSA_AI_SUPPORT)
+        /* CPU-only staging ring; the SDK track owns the hardware DMA buffer. */
+        return snd_pcm_set_managed_buffer_all(pcm, SNDRV_DMA_TYPE_VMALLOC,
+                                               NULL, DMA_BUFFER_SIZE, DMA_BUFFER_SIZE);
+#elif defined(__aarch64__) && !defined(HI_ALSA_AI_SUPPORT)
         /* The software AO ring does not need a DMA-capable platform device. */
         ret = snd_pcm_lib_preallocate_pages_for_all(pcm, SNDRV_DMA_TYPE_CONTINUOUS,
                 snd_dma_continuous_data(GFP_KERNEL), DMA_BUFFER_SIZE, DMA_BUFFER_SIZE);
@@ -1176,18 +1257,18 @@ static void hi_dma_pcm_free(struct snd_pcm* pcm)
     snd_pcm_lib_preallocate_free_for_all(pcm);
 }
 
-static int hi_dma_probe(struct snd_soc_platform* soc_platform)
+static int hi_dma_probe(struct AIAO_PLATFORM* soc_platform)
 {
     int ret = 0;
 
     struct hiaudio_data* had = dev_get_drvdata(soc_platform->dev);
-    ret = hiaudio_ao_proc_init(soc_platform->component.card->snd_card, PROC_AO_NAME, had);
+    ret = hiaudio_ao_proc_init(aiao_platform_card(soc_platform)->snd_card, PROC_AO_NAME, had);
     if (ret < 0)
     {
         //ATRC("had_init_debugfs fail %d", ret);
     }
 #ifdef HI_ALSA_AI_SUPPORT
-    ret = hiaudio_ai_proc_init(soc_platform->component.card->snd_card, ALSA_PROC_AI_NAME, had);
+    ret = hiaudio_ai_proc_init(aiao_platform_card(soc_platform)->snd_card, ALSA_PROC_AI_NAME, had);
     if (ret < 0)
     {
 
@@ -1197,6 +1278,94 @@ static int hi_dma_probe(struct snd_soc_platform* soc_platform)
     return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static int aiao_pcm_open(struct snd_soc_component *component,
+                           struct snd_pcm_substream *substream)
+{
+    return hi_dma_open(substream);
+}
+
+static int aiao_pcm_close(struct snd_soc_component *component,
+                           struct snd_pcm_substream *substream)
+{
+    return hi_dma_close(substream);
+}
+
+static int aiao_pcm_hw_free(struct snd_soc_component *component,
+                           struct snd_pcm_substream *substream)
+{
+    return hi_dma_hwfree(substream);
+}
+
+static int aiao_pcm_prepare(struct snd_soc_component *component,
+                           struct snd_pcm_substream *substream)
+{
+    return hi_dma_prepare(substream);
+}
+
+static int aiao_pcm_ack(struct snd_soc_component *component,
+                           struct snd_pcm_substream *substream)
+{
+    return hi_dma_ack(substream);
+}
+
+static int aiao_pcm_ioctl(struct snd_soc_component *component,
+                          struct snd_pcm_substream *substream, unsigned int cmd, void *arg)
+{
+    return snd_pcm_lib_ioctl(substream, cmd, arg);
+}
+
+static int aiao_pcm_hwparams(struct snd_soc_component *component,
+                             struct snd_pcm_substream *substream, struct snd_pcm_hw_params *params)
+{
+    return hi_dma_hwparams(substream, params);
+}
+
+static int aiao_pcm_trigger(struct snd_soc_component *component,
+                            struct snd_pcm_substream *substream, int cmd)
+{
+    return hi_dma_trigger(substream, cmd);
+}
+
+static snd_pcm_uframes_t aiao_pcm_pointer(struct snd_soc_component *component,
+                                        struct snd_pcm_substream *substream)
+{
+    return hi_dma_pointer(substream);
+}
+
+static int aiao_pcm_mmap(struct snd_soc_component *component,
+                         struct snd_pcm_substream *substream, struct vm_area_struct *vma)
+{
+    return hi_dma_mmap(substream, vma);
+}
+
+static int aiao_pcm_construct(struct snd_soc_component *component, struct snd_soc_pcm_runtime *rtd)
+{
+    return hi_dma_pcm_new(rtd);
+}
+
+static void aiao_pcm_destruct(struct snd_soc_component *component, struct snd_pcm *pcm)
+{
+    hi_dma_pcm_free(pcm);
+}
+
+static const struct snd_soc_component_driver aiao_soc_platform_drv = {
+    .name = "hisi-aiao-pcm",
+    .probe = hi_dma_probe,
+    .open = aiao_pcm_open,
+    .close = aiao_pcm_close,
+    .ioctl = aiao_pcm_ioctl,
+    .hw_params = aiao_pcm_hwparams,
+    .hw_free = aiao_pcm_hw_free,
+    .prepare = aiao_pcm_prepare,
+    .trigger = aiao_pcm_trigger,
+    .pointer = aiao_pcm_pointer,
+    .mmap = aiao_pcm_mmap,
+    .ack = aiao_pcm_ack,
+    .pcm_construct = aiao_pcm_construct,
+    .pcm_destruct = aiao_pcm_destruct,
+};
+#else
 static struct snd_soc_platform_driver aiao_soc_platform_drv =
 {
     .ops         = &hi_dma_ops,
@@ -1205,7 +1374,9 @@ static struct snd_soc_platform_driver aiao_soc_platform_drv =
     .probe      = hi_dma_probe,
 };
 
-static int __init soc_snd_platform_probe(struct platform_device* pdev)
+#endif
+
+static int soc_snd_platform_probe(struct platform_device* pdev)
 {
     struct hiaudio_data* had;
     int ret = -EINVAL;
@@ -1236,10 +1407,14 @@ static int __init soc_snd_platform_probe(struct platform_device* pdev)
 #endif
 
 #ifdef MUTE_FRAME_OUTPUT
-    memset(DumpBuf, 0, MUTE_FRAME_TIME * 192000 / 1000);
+    memset(DumpBuf, 0, sizeof(DumpBuf));
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    ret = snd_soc_register_component(&pdev->dev, &aiao_soc_platform_drv, NULL, 0);
+#else
     ret = snd_soc_register_platform(&pdev->dev, &aiao_soc_platform_drv);
+#endif
     if (ret < 0)
     {
         goto err;
@@ -1251,21 +1426,31 @@ err:
     return ret;
 }
 
-static int __exit soc_snd_platform_remove(struct platform_device* pdev)
+static AIAO_REMOVE_RET soc_snd_platform_remove(struct platform_device* pdev)
 {
     struct hiaudio_data* had = dev_get_drvdata(&pdev->dev);
-    if (had)
-    {
-        HI_KFREE(HI_ID_AO, had);
-    }
 
 #ifdef CONFIG_AIAO_ALSA_PROC_SUPPORT
     hiaudio_proc_cleanup();
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    snd_soc_unregister_component(&pdev->dev);
+#else
     snd_soc_unregister_platform(&pdev->dev);
+#endif
 
+    if (had)
+    {
+        HI_KFREE(HI_ID_AO, had);
+    }
+    dev_set_drvdata(&pdev->dev, NULL);
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return;
+#else
     return 0;
+#endif
 }
 
 static struct platform_driver hiaudio_dma_driver =
@@ -1275,7 +1460,7 @@ static struct platform_driver hiaudio_dma_driver =
         .owner = THIS_MODULE,
     },
     .probe = soc_snd_platform_probe,
-    .remove = __exit_p(soc_snd_platform_remove),
+    .remove = soc_snd_platform_remove,
 };
 
 static struct platform_device* hiaudio_dma_device;
@@ -1299,7 +1484,12 @@ int hiaudio_dma_init(void)
         return ret;
     }
 
-    return platform_driver_register(&hiaudio_dma_driver);
+    ret = platform_driver_register(&hiaudio_dma_driver);
+    if (ret) {
+        platform_device_unregister(hiaudio_dma_device);
+        hiaudio_dma_device = NULL;
+    }
+    return ret;
 }
 
 void hiaudio_dma_deinit(void)

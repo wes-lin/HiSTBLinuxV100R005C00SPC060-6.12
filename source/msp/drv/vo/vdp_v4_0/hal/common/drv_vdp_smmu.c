@@ -231,7 +231,7 @@ VDP_SMMU_ACCESS_ENTRY_S pfnSmmuAccessEntry[] =
 
 #endif
 
-static HI_VOID Local_Printf_SmmuErr(HI_VOID)
+static HI_VOID __maybe_unused Local_Printf_SmmuErr(HI_VOID)
 {
 #ifdef CFG_VDP_MMU_SUPPORT
     HI_U32  i = 0;

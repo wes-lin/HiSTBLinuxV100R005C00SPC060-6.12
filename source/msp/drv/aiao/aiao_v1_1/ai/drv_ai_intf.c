@@ -1,3 +1,4 @@
+#include <linux/uaccess.h>
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -9,7 +10,6 @@
  * main\1
  ********************************************************************************/
 
-#include <asm/setup.h>
 #include <linux/interrupt.h>
 
 #include "hi_type.h"

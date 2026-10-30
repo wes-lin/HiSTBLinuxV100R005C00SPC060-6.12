@@ -15,8 +15,15 @@
 #include <linux/version.h>
 #include <asm/io.h>
 #include <linux/sched.h>
+#include <linux/sched/clock.h>
 #include <linux/math64.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/of_address.h>
+#include <asm/hisi-bootparams.h>
+#include "hi_drv_mmz.h"
+#else
 #include <linux/hikapi.h>
+#endif
 
 #include "hi_type.h"
 #include "hi_debug.h"
@@ -31,7 +38,11 @@
 #define MEDIA_CPU_INDEX              1
 #define GENERAL_DEV_CPU_INDEX        2
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_KSysMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_KSysMutex);
+#endif
 
 #define kSys_lock()                                       \
 do{                                                       \
@@ -422,6 +433,61 @@ HI_S32 HI_DRV_SYS_GetAdvcaSupport(HI_U32 *pu32Support)
     return HI_SUCCESS;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+/* Report configured physical DDR, not the managed pages left after reservations. */
+HI_S32 HI_DRV_SYS_GetMemConfig(HI_SYS_MEM_CONFIG_S *config)
+{
+    struct device_node *node;
+    struct resource resource;
+    u64 total = 0;
+    HI_U32 mmz_mb;
+    int cells, count, index, ret;
+
+    if (!config)
+        return -EINVAL;
+    for_each_node_by_type(node, "memory") {
+        if (!of_device_is_available(node))
+            continue;
+        cells = of_n_addr_cells(node) + of_n_size_cells(node);
+        if (cells <= 0 || cells > 8) {
+            of_node_put(node);
+            return -EINVAL;
+        }
+        count = of_property_count_elems_of_size(node, "reg", cells * sizeof(__be32));
+        if (count <= 0) {
+            of_node_put(node);
+            return count < 0 ? count : -EINVAL;
+        }
+        for (index = 0; index < count; index++) {
+            u64 size;
+
+            ret = of_address_to_resource(node, index, &resource);
+            if (ret) {
+                of_node_put(node);
+                return ret;
+            }
+            size = resource_size(&resource);
+
+            if (size > U64_MAX - total) {
+                of_node_put(node);
+                return -EOVERFLOW;
+            }
+            total += size;
+        }
+    }
+    if (!total)
+        return -ENODEV;
+    if ((total >> 20) > U32_MAX)
+        return -EOVERFLOW;
+    ret = HI_DRV_MMZ_GetPoolSize(&mmz_mb);
+    if (ret)
+        return ret;
+    config->u32TotalSize = total >> 20;
+    config->u32MMZSize = mmz_mb;
+    return 0;
+}
+
+#else
 HI_S32 HI_DRV_SYS_GetMemConfig(HI_SYS_MEM_CONFIG_S *pstConfig)
 {
     HI_S32 ret;
@@ -447,6 +513,8 @@ HI_S32 HI_DRV_SYS_GetMemConfig(HI_SYS_MEM_CONFIG_S *pstConfig)
 
     return HI_SUCCESS;
 }
+
+#endif
 
 HI_S32 HI_DRV_SYS_Get_Attrs(HI_SYS_ATTR_S *attrs)
 {
@@ -637,6 +705,12 @@ HI_S32 HI_DRV_SYS_Get32DieID(HI_U32 *pu32dieid)
     u32Min = (u32ShadowTmp & 0x7e0) >> 5;
 #if (!defined(CHIP_TYPE_hi3796mv200) && !defined(CHIP_TYPE_hi3716mv450))
     /* get SiteNum, the u32SiteNum is bit30 and bit31 in offset 4, and the data length is 4 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (hisi_boot_chiptrim(1, &u32SiteNum)) {
+        kSys_unlock();
+        return -ENODATA;
+    }
+#else
     if(unlikely(get_chiptrim_size() < 8))
     {
         kSys_unlock();
@@ -650,6 +724,7 @@ HI_S32 HI_DRV_SYS_Get32DieID(HI_U32 *pu32dieid)
         HI_ERR_SYS("get SiteNum error\n");
         return HI_FAILURE;
     }
+#endif
 #else
     u32SiteNum = HI_REG_ReadBits((HI_U8 *)g_pOtpBaseVirAddr + SITE_NUM_OFFSET, 0xFFFFFFFF);
 #endif

@@ -720,7 +720,7 @@ static HI_S32 DISP_ProcRead(struct seq_file *p, HI_VOID *v)
             if ((i != 0) && ((i%4) ==0))
                 PROC_PRINT(p,"\n");
 
-                PROC_PRINT(p,"[%d,0x%x] ", g_pVDPDispCastBufferState[s_DispAttr.stCastInfor.enState[i]],
+            PROC_PRINT(p,"[%d,0x%x] ", g_pVDPDispCastBufferState[s_DispAttr.stCastInfor.enState[i]],
                                            s_DispAttr.stCastInfor.u32FrameIndex[i]);
         }
 
@@ -3542,6 +3542,40 @@ HI_S32 DRV_DISP_ProcessCmd(unsigned int cmd, HI_VOID* arg, DRV_DISP_STATE_S* pDi
 
 HI_S32 DRV_DISP_Init2(HI_VOID)
 {
+#ifdef HI_MEDIA_COLD_BOOT
+    HI_S32 ret;
+
+    atomic_set(&g_DispCount, 1);
+    ret = DRV_DISP_ProcInit();
+    if (ret != HI_SUCCESS)
+        goto fail_count;
+    ret = DRV_DISP_ProcAdd(HI_DRV_DISPLAY_0);
+    if (ret != HI_SUCCESS)
+        goto fail_proc;
+    ret = DRV_DISP_ProcAdd(HI_DRV_DISPLAY_1);
+    if (ret != HI_SUCCESS)
+        goto fail_proc;
+    ret = DISP_Init();
+    if (ret != HI_SUCCESS)
+        goto fail_proc;
+    ret = HI_DRV_DISP_Open(HI_DRV_DISPLAY_0);
+    if (ret != HI_SUCCESS)
+        goto fail_display;
+    ret = HI_DRV_DISP_Open(HI_DRV_DISPLAY_1);
+    if (ret != HI_SUCCESS) {
+        HI_DRV_DISP_Close(HI_DRV_DISPLAY_0);
+        goto fail_display;
+    }
+    return HI_SUCCESS;
+
+fail_display:
+    DISP_DeInit();
+fail_proc:
+    DRV_DISP_ProcDeInit();
+fail_count:
+    atomic_set(&g_DispCount, 0);
+    return ret;
+#else
     atomic_set(&g_DispCount, 1);
 
     DRV_DISP_ProcInit();
@@ -3556,6 +3590,7 @@ HI_S32 DRV_DISP_Init2(HI_VOID)
 
 
     return HI_SUCCESS;
+#endif
 }
 
 HI_S32 DRV_DISP_DeInit2(HI_VOID)

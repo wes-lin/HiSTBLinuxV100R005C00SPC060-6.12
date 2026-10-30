@@ -84,6 +84,14 @@ module_param(mali_dvfs_min_utilization, int, S_IRUSR | S_IWUSR | S_IWGRP | S_IRG
 MODULE_PARM_DESC(mali_dvfs_min_utilization, "min utilization");
 
 static u32 s_PowerOff = 1;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+void mali_adp_clock_init_state(void) { s_PowerOff = 0; }
+void mali_adp_clock_shutdown(struct clk *clock)
+{
+    if (!s_PowerOff) clk_disable(clock);
+    s_PowerOff = 1;
+}
+#endif
 
 static struct device *s_MaliDevice = NULL;
 

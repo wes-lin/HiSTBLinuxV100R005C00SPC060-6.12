@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 #include <linux/delay.h>
 #include <linux/clk.h>
 #include <linux/io.h>
@@ -34,6 +35,9 @@ static const struct snd_soc_dai_ops hisi_i2s_dai_ops =
 
 static struct snd_soc_dai_driver hisi_i2s_dai =
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    .name = "hisi-i2s",
+#endif
     .playback = {
         .channels_min = 2,
         .channels_max = 2,
@@ -55,16 +59,20 @@ static const struct snd_soc_component_driver hisi_i2s_component =
     .name       = "HISI-i2s",
 };
 
-static __init int hisi_i2s_dev_probe(struct platform_device* pdev)
+static int hisi_i2s_dev_probe(struct platform_device* pdev)
 {
     return snd_soc_register_component(&pdev->dev, &hisi_i2s_component,
                                       &hisi_i2s_dai, 1);
 }
 
-static __exit int hisi_i2s_dev_remove(struct platform_device* pdev)
+static AIAO_REMOVE_RET hisi_i2s_dev_remove(struct platform_device* pdev)
 {
     snd_soc_unregister_component(&pdev->dev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return;
+#else
     return 0;
+#endif
 }
 
 static struct platform_driver hisi_i2s_driver =
@@ -74,7 +82,7 @@ static struct platform_driver hisi_i2s_driver =
         .owner = THIS_MODULE,
     },
     .probe  = hisi_i2s_dev_probe,
-    .remove = __exit_p(hisi_i2s_dev_remove),
+    .remove = hisi_i2s_dev_remove,
 };
 
 static struct platform_device* hisi_i2s_device;
@@ -97,7 +105,12 @@ int hiaudio_i2s_init(void)
     }
 
     //register drvier
-    return platform_driver_register(&hisi_i2s_driver);
+    ret = platform_driver_register(&hisi_i2s_driver);
+    if (ret) {
+        platform_device_unregister(hisi_i2s_device);
+        hisi_i2s_device = NULL;
+    }
+    return ret;
 }
 
 void hiaudio_i2s_deinit(void)

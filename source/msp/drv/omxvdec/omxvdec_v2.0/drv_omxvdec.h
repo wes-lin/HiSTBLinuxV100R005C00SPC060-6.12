@@ -35,8 +35,12 @@
 #define PATH_LEN                        (64)
 #define NAME_LEN                        (64)
 
+#ifndef MAX
 #define MAX(a, b)                       (((a) > (b)) ?  (a) : (b))
+#endif
+#ifndef MIN
 #define MIN(a, b)                       (((a) > (b)) ?  (b) : (a))
+#endif
 
 #define UHD_FRAME_WIDTH                 (4096)
 #define UHD_FRAME_HEIGHT                (2304)

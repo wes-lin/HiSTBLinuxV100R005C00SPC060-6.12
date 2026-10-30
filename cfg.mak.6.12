@@ -7,15 +7,16 @@
 # Chip type - hi3798mv200
 #----------------------------------------------------------------
 CFG_HI_CHIP_TYPE=hi3798mv200
-CFG_HI_CPU_ARCH=cortex-a7
+# NOTE: hi3798mv200 is Cortex-A53 (ARMv8 in AArch32 mode), not A7
+CFG_HI_CPU_ARCH=cortex-a53
 
 #----------------------------------------------------------------
 # Toolchain for kernel 6.12 (gcc 12.2 required)
 #   - 4.4 kernel uses: arm-histbv320-linux (gcc 4.9.4)
 #   - 6.12 kernel uses: arm-gcc12-linux-gnueabihf (gcc 12.2.1)
 #----------------------------------------------------------------
-CFG_HI_KERNEL_6_12_TOOLCHAINS_NAME=arm-gcc12-linux-gnueabihf
-CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX=arm-none-linux-gnueabihf
+CFG_HI_KERNEL_6_12_TOOLCHAINS_NAME=aarch64-gcc12-linux-gnu
+CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX=aarch64-none-linux-gnu
 
 # Userspace still uses the original Hisilicon toolchain (compatible with kernel ABI)
 CFG_HI_ARM_TOOLCHAINS_NAME=arm-histbv320-linux
@@ -36,13 +37,15 @@ CFG_HI_BOOT_TOOLCHAINS_NAME=$(CFG_HI_ARM_TOOLCHAINS_NAME)
 # Kernel build switches
 #----------------------------------------------------------------
 CFG_HI_KERNEL_VERSION=6.12
-CFG_HI_KERNEL_ARCH=arm
+CFG_HI_KERNEL_ARCH=arm64
 CFG_HI_KERNEL_CROSS_COMPILE=$(CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX)-
 
 #----------------------------------------------------------------
 # Image output
 #----------------------------------------------------------------
 HI_KERNEL_6_12_IMAGE=uImage
+# Board is ARM64 (vendor kernel/modules/rootfs are all aarch64)
+HI_KERNEL_6_12_LOADADDR=0x02000000
 HI_KERNEL_6_12_DTB=hi3798mv200.dtb
 
 #----------------------------------------------------------------

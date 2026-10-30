@@ -8,7 +8,6 @@
  * Version   Date         Author     DefectNum    Description
  * main\1    2012-09-22   sdk     NULL         init.
  ********************************************************************************/
-#include <asm/setup.h>
 #include <asm/io.h>
 #include <linux/delay.h>
 

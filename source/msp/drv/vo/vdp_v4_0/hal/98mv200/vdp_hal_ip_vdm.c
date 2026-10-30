@@ -3345,7 +3345,7 @@ HI_VOID VDP_VID_SetVdmCsc0Mode(HI_U32 enLayer, VDP_CSC_MODE_E enCscMode)
         pstYuv2RgbCfg.s32OutOffsetYUV2RGB0[1]        = 0       ;
         pstYuv2RgbCfg.s32OutOffsetYUV2RGB0[2]        = 0       ;
     }
-    else ;
+    else { }
 
     pstYuv2RgbCfg.u16ScaleYUV2RGB                = 13      ;
     pstYuv2RgbCfg.u16ClipMinYUV2RGB              = 0       ;
@@ -3414,7 +3414,7 @@ HI_VOID VDP_VID_SetVdmCsc1Mode(HI_U32 enLayer, VDP_CSC_MODE_E enCscMode)
         pstYuv2RgbCfg.s32OutOffsetYUV2RGB1[1]          = 0       ;
         pstYuv2RgbCfg.s32OutOffsetYUV2RGB1[2]          = 0       ;
     }
-    else ;
+    else { }
     pstYuv2RgbCfg.u16ScaleYUV2RGB                = 13      ;
     pstYuv2RgbCfg.u16ClipMinYUV2RGB              = 0       ;
     pstYuv2RgbCfg.u16ClipMaxYUV2RGB              = 1023    ;

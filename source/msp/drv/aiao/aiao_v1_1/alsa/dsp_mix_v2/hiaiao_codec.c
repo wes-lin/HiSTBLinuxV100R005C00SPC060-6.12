@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 #include <linux/module.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
@@ -33,7 +34,11 @@ static int aiao_hw_params(struct snd_pcm_substream *substream,
 {
 	return 0;
 }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static int aiao_mute(struct snd_soc_dai *dai, int mute, int stream)
+#else
 static int aiao_mute(struct snd_soc_dai *dai, int mute)
+#endif
 {
 	return 0;
 }
@@ -50,7 +55,11 @@ static int aiao_set_dai_sysclk(struct snd_soc_dai *codec_dai,
 
 static const struct snd_soc_dai_ops aiao_dai_ops = {
 	.hw_params	= aiao_hw_params,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    .mute_stream = aiao_mute,
+#else
 	.digital_mute	= aiao_mute,
+#endif
 	.set_fmt	= aiao_set_dai_fmt,
 	.set_sysclk	= aiao_set_dai_sysclk,
 };
@@ -74,7 +83,7 @@ static struct snd_soc_dai_driver aiao_dai = {
 	.ops = &aiao_dai_ops,
 };
 
-static int hicodec_probe(struct snd_soc_codec *codec)
+static int hicodec_probe(struct AIAO_CODEC *codec)
 {
 #ifdef CONFIG_ALSA_VOLUMN_SUPPORT
     return hiaudio_volume_register(codec);
@@ -82,29 +91,38 @@ static int hicodec_probe(struct snd_soc_codec *codec)
     return 0;
 #endif
 }
-static int hicodec_remove(struct snd_soc_codec *codec)
+static AIAO_REMOVE_RET hicodec_remove(struct AIAO_CODEC *codec)
 {
 #ifdef CONFIG_ALSA_VOLUMN_SUPPORT
     hiaudio_volume_unregister();
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return;
+#else
     return 0;
+#endif
 }
-static int hicodec_suspend(struct snd_soc_codec *codec)
+static int hicodec_suspend(struct AIAO_CODEC *codec)
 {
 	return 0;
 }
-static int hicodec_resume(struct snd_soc_codec *codec)
+static int hicodec_resume(struct AIAO_CODEC *codec)
 {
 	return 0;
 }
-static int hicodec_set_bias_level(struct snd_soc_codec *codec,
+static int hicodec_set_bias_level(struct AIAO_CODEC *codec,
 				 enum snd_soc_bias_level level)
 {
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static const struct snd_soc_component_driver soc_codec_dev_aiao = {
+    .name = "hisi-aiao-codec",
+#else
 static struct snd_soc_codec_driver soc_codec_dev_aiao = {
+#endif
 
 	.probe =	hicodec_probe,
 	.remove =	hicodec_remove,
@@ -113,16 +131,20 @@ static struct snd_soc_codec_driver soc_codec_dev_aiao = {
 	.set_bias_level = hicodec_set_bias_level,
 };
 
-static int __init aiao_codec_probe(struct platform_device *pdev)
+static int aiao_codec_probe(struct platform_device *pdev)
 {
-	return snd_soc_register_codec(&pdev->dev,
+	return aiao_register_codec(&pdev->dev,
 			&soc_codec_dev_aiao, &aiao_dai, 1);
 }
 
-static int __exit aiao_codec_remove(struct platform_device *pdev)
+static AIAO_REMOVE_RET aiao_codec_remove(struct platform_device *pdev)
 {
-	snd_soc_unregister_codec(&pdev->dev);
-	return 0;
+	aiao_unregister_codec(&pdev->dev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return;
+#else
+    return 0;
+#endif
 }
 
 
@@ -132,7 +154,7 @@ static struct platform_driver aiao_codec_driver = {
 		.owner = THIS_MODULE,
 	},
 	.probe = aiao_codec_probe,
-	.remove = __exit_p(aiao_codec_remove),
+	.remove = aiao_codec_remove,
 };
 
 static struct platform_device *aiao_codec_device;
@@ -153,7 +175,12 @@ int aiao_codec_init(void)
     }
 
     //register drvier
-    return platform_driver_register(&aiao_codec_driver);
+    ret = platform_driver_register(&aiao_codec_driver);
+    if (ret) {
+        platform_device_unregister(aiao_codec_device);
+        aiao_codec_device = NULL;
+    }
+    return ret;
 }
 
 void aiao_codec_deinit(void)

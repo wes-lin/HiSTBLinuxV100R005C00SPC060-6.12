@@ -20,6 +20,10 @@
 
 /******************************* Include Files *******************************/
 
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/iosys-map.h>
+#endif
 #include "hi_type.h"
 #include "hi_error_mpi.h"
 #include "hi_drv_video.h"
@@ -102,6 +106,10 @@ typedef struct
     HI_U8* pu8StartVirAddr;
     HI_U8* pu8DmaBuf;
     HI_U32 u32Offset;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    HI_U32 u32MapSize;
+    struct iosys_map map;
+#endif
 } VDEC_ION_BUF_S;
 
 
@@ -224,6 +232,9 @@ HI_S32 HI_DRV_VDEC_Alloc_TVP(const char* bufname, char* zone_name, HI_U32 size, 
 HI_VOID HI_DRV_VDEC_Release_TVP(VDEC_BUFFER_S* psMBuf);
 #endif
 HI_S32 HI_DRV_VDEC_Alloc(const char* bufname, char* zone_name, HI_U32 size, int align, VDEC_BUFFER_S* psMBuf);
+#ifdef HI_MEDIA_PHYSICAL
+HI_S32 HI_DRV_VDEC_AllocPmv(HI_U32 size, VDEC_BUFFER_S *output);
+#endif
 HI_S32 HI_DRV_VDEC_MapCache(VDEC_BUFFER_S* psMBuf);
 HI_S32 HI_DRV_VDEC_Map(VDEC_BUFFER_S* psMBuf);
 HI_VOID HI_DRV_VDEC_Unmap(VDEC_BUFFER_S* psMBuf);

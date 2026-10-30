@@ -9,6 +9,12 @@
 * main\1    20091217    sdk      NULL      Create this file.
 ***********************************************************************************/
 #include <linux/module.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_SYS_IOREMAP ioremap
+#else
+#define HI_SYS_IOREMAP ioremap_nocache
+#endif
 #include <linux/moduleparam.h>
 #include <linux/types.h>
 #include <linux/fs.h>
@@ -46,8 +52,20 @@ typedef struct hiHIxxxx_SOC_S
 
 static HIxxxx_SOC_S s_stSocData;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <asm/hisi-bootparams.h>
+#else
 extern const char * get_sdkversion(void);
+#endif
 
+HI_S32 SYS_GetBootVersion(HI_CHAR *pVersion,HI_U32 u32VersionLen);
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+HI_S32 SYS_GetBootVersion(HI_CHAR *pVersion,HI_U32 u32VersionLen)
+{
+    return hisi_boot_sdk_version(pVersion, u32VersionLen);
+}
+#else
 HI_S32 SYS_GetBootVersion(HI_CHAR *pVersion,HI_U32 u32VersionLen)
 {
     const HI_U8* pu8BootVer = get_sdkversion();
@@ -79,11 +97,17 @@ HI_S32 SYS_GetBootVersion(HI_CHAR *pVersion,HI_U32 u32VersionLen)
     return HI_FAILURE;
 }
 
+#endif
+
+HI_S32 SysSetConfig(HI_SYS_CONF_S *pstConf);
+
 HI_S32 SysSetConfig(HI_SYS_CONF_S *pstConf)
 {
     memcpy(&s_stSocData.stChipConf, pstConf, sizeof(*pstConf));
     return 0;
 }
+
+HI_S32 SysGetConfig(HI_SYS_CONF_S *pstConf);
 
 HI_S32 SysGetConfig(HI_SYS_CONF_S *pstConf)
 {
@@ -411,35 +435,35 @@ HI_S32 HI_DRV_REG_KInit(HI_VOID)
 {
     HI_U8 *pu8OtpAddr = HI_NULL;
 
-    g_pstRegSysCtrl = (HI_REG_SYSCTRL_S*)ioremap_nocache(HI_SYS_BASE_ADDR, sizeof(S_SYSCTRL_REGS_TYPE));
+    g_pstRegSysCtrl = (HI_REG_SYSCTRL_S*)HI_SYS_IOREMAP(HI_SYS_BASE_ADDR, sizeof(S_SYSCTRL_REGS_TYPE));
     if (HI_NULL == g_pstRegSysCtrl)
     {
         HI_PRINT("HI_SYS_BASE_ADDR ioremap error!\n");
         goto err5;
     }
 
-    g_pstRegPeri = (HI_REG_PERI_S*)ioremap_nocache(HI_PERI_BASE_ADDR, sizeof(HI_REG_PERI_S));
+    g_pstRegPeri = (HI_REG_PERI_S*)HI_SYS_IOREMAP(HI_PERI_BASE_ADDR, sizeof(HI_REG_PERI_S));
     if (HI_NULL == g_pstRegPeri)
     {
         HI_PRINT("HI_PERI_BASE_ADDR ioremap error!\n");
         goto err4;
     }
 
-    g_pstRegIO = (HI_REG_IO_S*)ioremap_nocache(HI_IO_BASE_ADDR, sizeof(HI_REG_IO_S));
+    g_pstRegIO = (HI_REG_IO_S*)HI_SYS_IOREMAP(HI_IO_BASE_ADDR, sizeof(HI_REG_IO_S));
     if (HI_NULL == g_pstRegIO)
     {
         HI_PRINT("HI_IO_BASE_ADDR ioremap error!\n");
         goto err3;
     }
 
-    g_pstRegCrg = (HI_REG_CRG_S*)ioremap_nocache(HI_CRG_BASE_ADDR, sizeof(HI_REG_CRG_S));
+    g_pstRegCrg = (HI_REG_CRG_S*)HI_SYS_IOREMAP(HI_CRG_BASE_ADDR, sizeof(HI_REG_CRG_S));
     if (HI_NULL == g_pstRegCrg)
     {
         HI_PRINT("HI_CRG_BASE_ADDR ioremap error!\n");
         goto err2;
     }
 
-    pu8OtpAddr = (HI_U8*)ioremap_nocache(HI_OTP_BASE_ADDR, 0x1000);
+    pu8OtpAddr = (HI_U8*)HI_SYS_IOREMAP(HI_OTP_BASE_ADDR, 0x1000);
     if (HI_NULL == pu8OtpAddr)
     {
         HI_PRINT("HI_OTP_BASE_ADDR ioremap error!\n");

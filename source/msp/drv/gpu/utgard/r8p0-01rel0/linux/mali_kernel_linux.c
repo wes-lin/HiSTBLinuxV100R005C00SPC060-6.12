@@ -68,6 +68,9 @@ EXPORT_TRACEPOINT_SYMBOL_GPL(mali_sw_counters);
 #ifdef CONFIG_MALI_DEVFREQ
 #include "mali_devfreq.h"
 #include "mali_osk_mali.h"
+#if defined(UTGARD_HISILICON_PLUGIN) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include "platform/dt/mali4xx_dt.h"
+#endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0)
 #include <linux/pm_opp.h>
@@ -180,6 +183,9 @@ static int mali_ioctl(struct inode *inode, struct file *filp, unsigned int cmd, 
 
 static int mali_probe(struct platform_device *pdev);
 static int mali_remove(struct platform_device *pdev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static void mali_remove_platform(struct platform_device *pdev) { (void)mali_remove(pdev); }
+#endif
 
 static int mali_driver_suspend_scheduler(struct device *dev);
 static int mali_driver_resume_scheduler(struct device *dev);
@@ -241,7 +247,11 @@ MODULE_DEVICE_TABLE(of, base_dt_ids);
 /* The Mali device driver struct */
 static struct platform_driver mali_platform_driver = {
 	.probe  = mali_probe,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	.remove = mali_remove_platform,
+#else
 	.remove = mali_remove,
+#endif
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 29))
 	.pm = &mali_dev_ext_pm_ops,
 #endif
@@ -561,7 +571,10 @@ static int mali_probe(struct platform_device *pdev)
 		mdev->clock = NULL;
 		/* Allow probe to continue without clock. */
 	} else {
-#if defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
+#if defined(UTGARD_HISILICON_PLUGIN) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		err = clk_prepare_enable(mdev->clock);
+		if (!err) mali_adp_clock_init_state();
+#elif defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
 		err = clk_prepare(mdev->clock);
 		err |= clk_enable(mdev->clock);
 #else
@@ -598,7 +611,7 @@ static int mali_probe(struct platform_device *pdev)
 				if (0 == err) {
 					MALI_DEBUG_PRINT(2, ("mali_probe(): Successfully initialized driver for platform device %s\n", pdev->name));
 
-#if defined(UTGARD_HISILICON_PLUGIN) && defined(CONFIG_MALI_DEVFREQ) /* Hisi Governor */
+#if defined(UTGARD_HISILICON_PLUGIN) && defined(CONFIG_MALI_DEVFREQ) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0) /* legacy extra probe clock reference */
 					/* Disable clock, for make the count to be 0, and the power change function can enable the clock */
 					clk_disable(mdev->clock);
 #endif
@@ -622,7 +635,10 @@ static int mali_probe(struct platform_device *pdev)
 devfreq_init_failed:
 	mali_pm_metrics_term(mdev);
 pm_metrics_init_failed:
-#if defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
+#if defined(UTGARD_HISILICON_PLUGIN) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	mali_adp_clock_shutdown(mdev->clock);
+	clk_unprepare(mdev->clock);
+#elif defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
 	clk_disable(mdev->clock);
 	clk_unprepare(mdev->clock);
 #else
@@ -667,7 +683,10 @@ static int mali_remove(struct platform_device *pdev)
 	mali_pm_metrics_term(mdev);
 
 	if (mdev->clock) {
-#if defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
+#if defined(UTGARD_HISILICON_PLUGIN) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		mali_adp_clock_shutdown(mdev->clock);
+		clk_unprepare(mdev->clock);
+#elif defined(UTGARD_HISILICON_PLUGIN) /* Hisi Governor */
 		/* Because the power change fucntion had already disable the clock */
 		clk_unprepare(mdev->clock);
 #else
@@ -1151,3 +1170,7 @@ module_exit(mali_module_exit);
 MODULE_LICENSE(MALI_KERNEL_LINUX_LICENSE);
 MODULE_AUTHOR("ARM Ltd.");
 MODULE_VERSION(SVN_REV_STRING);
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+MODULE_IMPORT_NS(DMA_BUF);
+#endif

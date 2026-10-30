@@ -25,6 +25,11 @@ typedef struct mali_config{
 struct device * mali_adp_get_device(void);
 
 int mali_adp_get_powerstatus(void);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+struct clk;
+void mali_adp_clock_init_state(void);
+void mali_adp_clock_shutdown(struct clk *clock);
+#endif
 
 int mali_adp_get_dvfsstatus(void);
 

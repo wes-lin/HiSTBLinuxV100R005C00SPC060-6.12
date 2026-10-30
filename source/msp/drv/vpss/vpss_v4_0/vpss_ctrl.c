@@ -1,3 +1,7 @@
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <uapi/linux/sched/types.h>
+#endif
 #include "hi_kernel_adapt.h"
 #include "vpss_ctrl.h"
 #include "vpss_common.h"
@@ -3423,7 +3427,16 @@ HI_S32 VPSS_CTRL_TaskSoftware(HI_VOID *pArg)
 
 HI_S32 VPSS_CTRL_CreateThread(VPSS_IP_E enIp)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct sched_attr attr = {
+        .size = sizeof(attr),
+        .sched_policy = SCHED_RR,
+        .sched_priority = 99,
+    };
+    int ret;
+#else
     struct sched_param param;
+#endif
 
     g_stVpssCtrl[enIp].logic.u32NeedSleep = 0;
     g_stVpssCtrl[enIp].software.u32NeedSleep = 0;
@@ -3436,13 +3449,33 @@ HI_S32 VPSS_CTRL_CreateThread(VPSS_IP_E enIp)
 
     if ( IS_ERR(g_stVpssCtrl[enIp].logic.hThread) || IS_ERR(g_stVpssCtrl[enIp].software.hThread) )
     {
+        if (!IS_ERR(g_stVpssCtrl[enIp].logic.hThread))
+            kthread_stop(g_stVpssCtrl[enIp].logic.hThread);
+        if (!IS_ERR(g_stVpssCtrl[enIp].software.hThread))
+            kthread_stop(g_stVpssCtrl[enIp].software.hThread);
+        g_stVpssCtrl[enIp].logic.hThread = HI_NULL;
+        g_stVpssCtrl[enIp].software.hThread = HI_NULL;
         VPSS_FATAL("Can not create thread.\n");
         return HI_FAILURE;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    ret = sched_setattr_nocheck(g_stVpssCtrl[enIp].logic.hThread, &attr);
+    if (!ret)
+        ret = sched_setattr_nocheck(g_stVpssCtrl[enIp].software.hThread, &attr);
+    if (ret) {
+        kthread_stop(g_stVpssCtrl[enIp].logic.hThread);
+        kthread_stop(g_stVpssCtrl[enIp].software.hThread);
+        g_stVpssCtrl[enIp].logic.hThread = HI_NULL;
+        g_stVpssCtrl[enIp].software.hThread = HI_NULL;
+        VPSS_FATAL("Can not set thread scheduling: %d\n", ret);
+        return HI_FAILURE;
+    }
+#else
     param.sched_priority = 99;
     sched_setscheduler(g_stVpssCtrl[enIp].logic.hThread, SCHED_RR, &param);
     sched_setscheduler(g_stVpssCtrl[enIp].software.hThread, SCHED_RR, &param);
+#endif
 
     //  kthread_bind(g_stVpssCtrl[enIp].logic.hThread, 3);
     //  kthread_bind(g_stVpssCtrl[enIp].software.hThread, 3);

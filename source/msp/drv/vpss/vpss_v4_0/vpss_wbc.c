@@ -699,7 +699,7 @@ HI_S32 VPSS_WBC_DeInit(VPSS_WBC_S *pstWbc)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstWbc->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         if (HI_NULL != pstWbc->stTEEBuf.pu8StartVirAddr)
         {
             HI_DRV_SMMU_UnmapAndRelease(&pstWbc->stTEEBuf);

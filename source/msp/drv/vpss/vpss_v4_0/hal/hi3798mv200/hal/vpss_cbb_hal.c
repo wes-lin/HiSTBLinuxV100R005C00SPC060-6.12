@@ -16,6 +16,7 @@
     Modification: Created file
 
 ******************************************************************************/
+#include <linux/version.h>
 #include "vpss_osal.h"
 #include "vpss_ctrl.h"
 #include "vpss_instance.h"
@@ -30,6 +31,12 @@
 #include "vpss_cbb_alg.h"
 #include "vpss_cbb_intf.h"
 #include "vpss_cbb_reg.h"
+
+#ifdef HI_MEDIA_PHYSICAL
+#define VPSS_MMZ_ZONE HI_NULL
+#else
+#define VPSS_MMZ_ZONE "VPSS"
+#endif
 
 
 
@@ -195,7 +202,11 @@ HI_S32 VPSS_HAL_Init(VPSS_IP_E enIP)
         // pstHalCtx->pu32BaseRegVir = IO_ADDRESS(pstHalCtx->u32BaseRegPhy);
 
         pstHalCtx->pu8BaseRegVir
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+            = ioremap(pstHalCtx->u32BaseRegPhy, VPSS_REG_SIZE);
+#else
             = ioremap_nocache(pstHalCtx->u32BaseRegPhy, VPSS_REG_SIZE);
+#endif
 
         if (HI_NULL == pstHalCtx->pu8BaseRegVir)
         {
@@ -557,7 +568,7 @@ HI_S32 VPSS_HAL_H265RefListInit(VPSS_HAL_RefList_S *pstRefList, HI_S32 s32Width,
 
 #else
     s32Ret = HI_DRV_MMZ_Alloc("VPSS_H265RefBuf_MMZ",
-                              "VPSS",
+                              VPSS_MMZ_ZONE,
                               s32Width * s32Height * 3 / 2 * DEF_VPSS_HAL_REF_LIST_NUM,
                               0,
                               &(pstRefList->stRefListBuf_mmz));
@@ -2508,9 +2519,13 @@ HI_S32 VPSS_HAL_Set_2DFrame_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI
     HI_DRV_VID_FRAME_ADDR_S *pstRef;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -2876,9 +2891,13 @@ HI_S32 VPSS_HAL_Set_2DDei_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI_U
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -3201,9 +3220,13 @@ HI_S32 VPSS_HAL_Set_2DField_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -3506,7 +3529,7 @@ HI_S32 VPSS_HAL_SDDeiBuffer_Alloc(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstVpssHalInf
 
     if (pstVpssHalInfo->stSDDeiBuf_MMZ.u32Size == 0)
     {
-        s32Ret = HI_DRV_MMZ_AllocAndMap("VPSS_SDDEI_MMZ", "VPSS", 720 * 576 * 2, 0, &(pstVpssHalInfo->stSDDeiBuf_MMZ));
+        s32Ret = HI_DRV_MMZ_AllocAndMap("VPSS_SDDEI_MMZ", VPSS_MMZ_ZONE, 720 * 576 * 2, 0, &(pstVpssHalInfo->stSDDeiBuf_MMZ));
 
         if (s32Ret != HI_SUCCESS)
         {
@@ -3617,9 +3640,11 @@ HI_S32 VPSS_HAL_Set_2DSDFirst_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, 
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL             bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32              u32PageAddr;
     HI_U32              u32ErrReadAddr;
     HI_U32              u32ErrWriteAddr;
+#endif
     HI_S32              s32Ret;
     HI_U32              u32DetileBufferAddr;
     VPSS_HAL_FRAME_S    *pInInfo;
@@ -3954,9 +3979,13 @@ HI_S32 VPSS_HAL_Set_2DSDSecond_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo,
     HI_DRV_VID_FRAME_ADDR_S *pstNext2_LB;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -4220,9 +4249,13 @@ HI_S32 VPSS_HAL_Set_CTS10_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI_U
     //  HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -4457,9 +4490,13 @@ HI_S32 VPSS_HAL_Set_2D_UHDFrame_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -4754,9 +4791,13 @@ HI_S32 VPSS_HAL_SetRotateNode(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI_U3
     HI_DRV_VIDEO_FRAME_S    *pRotaFrame;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -5019,9 +5060,13 @@ HI_S32 VPSS_HAL_Set_HDR_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalInfo, HI_U32
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -5288,9 +5333,13 @@ HI_S32 VPSS_HAL_SetNode_H265_Step1_Interlace(VPSS_IP_E enIP, VPSS_HAL_INFO_S *ps
     HI_DRV_VID_FRAME_ADDR_S *pstRfr;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -5623,9 +5672,13 @@ HI_S32 VPSS_HAL_SetNode_H265_Step2_Dei(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHalIn
     HI_DRV_VID_FRAME_ADDR_S *pstRfr  = HI_NULL;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;
@@ -5931,9 +5984,13 @@ HI_S32 VPSS_HAL_Set_2DDei_Last2Field_Node(VPSS_IP_E enIP, VPSS_HAL_INFO_S *pstHa
     VPSS_HAL_FRAME_S         *pstInInfo;
 
     HI_BOOL bRfrEnableFlag;
+#ifdef HI_VPSS_SMMU_SUPPORT
+#ifdef HI_VPSS_SMMU_SUPPORT
     HI_U32 u32PageAddr;
     HI_U32 u32ErrReadAddr;
     HI_U32 u32ErrWriteAddr;
+#endif
+#endif
 
     CBB_REG_ADDR_S      stRegAddr;
     CBB_REG_ADDR_S      stRegAddr_MMU;

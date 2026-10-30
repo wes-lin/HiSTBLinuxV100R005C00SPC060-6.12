@@ -2,7 +2,16 @@
 #define __PUBLIC_H__
 
 #if defined(ENV_ARMLINUX) || defined( ENV_ARMLINUX_KERNEL )
+#ifdef ENV_ARMLINUX_KERNEL
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/stdarg.h>
+#else
 #include "stdarg.h"
+#endif
+#else
+#include "stdarg.h"
+#endif
 #endif
 
 #include "basedef.h"

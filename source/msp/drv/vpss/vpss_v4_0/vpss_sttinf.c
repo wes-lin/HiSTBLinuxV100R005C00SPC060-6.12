@@ -154,7 +154,7 @@ HI_S32 VPSS_STTINFO_DieDeInit(VPSS_DIESTINFO_S *pstDieStInfo)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstDieStInfo->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstDieStInfo->stTEEBuf));
 #endif
     }
@@ -490,7 +490,7 @@ HI_S32 VPSS_STTINFO_NrDeInit(VPSS_NRMADINFO_S *pstNrMadInfo)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstNrMadInfo->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstNrMadInfo->stTEEBuf));
 #endif
     }

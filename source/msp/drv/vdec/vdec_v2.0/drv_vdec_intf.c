@@ -1,4 +1,8 @@
 #include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
+#include <linux/version.h>
 #include <linux/proc_fs.h>
 #include <linux/ioport.h>
 #include <linux/string.h>
@@ -356,7 +360,11 @@ static HI_VOID SaveStream(HI_CHAR* pdat2, HI_CHAR* pdat3, HI_HANDLE handle)
         HI_S8 str[80];
         struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
         snprintf(str, sizeof(str), "%s/vdec%02u_%02u_%02u_%02u.es",
                  (char*)VdecSavePath, handle, now.tm_hour, now.tm_min, now.tm_sec);
@@ -408,7 +416,11 @@ static HI_VOID SaveRPU(HI_CHAR* pdat2, HI_CHAR* pdat3, HI_HANDLE handle)
         HI_S8 str[80];
         struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
         snprintf(str, sizeof(str), "%s/vdec%02u_%02u_%02u_%02u.rpu",
                  (char*)VdecSavePath, handle, now.tm_hour, now.tm_min, now.tm_sec);
@@ -456,7 +468,11 @@ static HI_VOID SaveYUV(HI_CHAR* pdat2, HI_CHAR* pdat3, HI_HANDLE handle)
 
         struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
         snprintf(str, sizeof(str), "%s/vdec%02u_%02u_%02u_%02u.yuv",
                  (char*)VdecSavePath, handle, now.tm_hour, now.tm_min, now.tm_sec);
@@ -511,7 +527,11 @@ static HI_VOID SaveOneYUVFrame(HI_CHAR* pdat2, HI_CHAR* pdat3, HI_HANDLE handle)
         HI_S8 str[80];
         struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
         snprintf(str, sizeof(str), "%s/vdec%02u_%02u_%02u_%02u.yuv",
                  (char*)VdecSavePath, handle, now.tm_hour, now.tm_min, now.tm_sec);
@@ -1568,3 +1588,7 @@ MODULE_LICENSE("GPL");
 }
  #endif
 #endif /* End of #ifdef __cplusplus */
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+MODULE_IMPORT_NS(DMA_BUF);
+#endif

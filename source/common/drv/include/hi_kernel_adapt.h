@@ -7,7 +7,11 @@
 #include <linux/irq.h>
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_DECLARE_MUTEX(x) DEFINE_SEMAPHORE(x, 1)
+#else
 #define HI_DECLARE_MUTEX(x) DEFINE_SEMAPHORE(x)
+#endif
 
 #define HI_INIT_MUTEX(x)    sema_init(x, 1)
 
@@ -17,7 +21,11 @@ struct osal_dma_buf_export_info {
     const struct dma_buf_ops *ops;
     size_t size;
     int flags;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct dma_resv *resv;
+#else
     struct reservation_object *resv;
+#endif
     void *priv;
 };
 extern  struct dma_buf *osal_dma_buf_export(const struct osal_dma_buf_export_info *exp_info);

@@ -1,0 +1,439 @@
+From 53903f4b35885d21d32f90b0c8c8ef5944b77a9f Mon Sep 17 00:00:00 2001
+From: wesl <wesl@localhost>
+Date: Tue, 27 Oct 2026 22:53:51 +0800
+Subject: [PATCH] arm: hisi: add Hi3798MV200 (Cortex-A53 AArch32) support
+
+Add minimal machine support to boot HiSilicon Hi3798MV200 to a shell:
+
+- ARCH_HI3798MV200 Kconfig option (PSCI + ARM arch timer + CCF)
+- DT_MACHINE_START stub; PSCI handles SMP/hotplug/restart
+- hi3798mv200.dtsi: CPUs (A53), PSCI 0.2 (smc), GIC, armv7 timer,
+  PL011 UART0/2/3, SP805 watchdog
+- hi3798mv200.dts: board with chosen stdout-path and memory placeholder
+- hi3798mv200_defconfig: minimal boot config (PL011 console, HIGHMEM,
+  L1 cache shift 6, PL330/DW DMA, DW MMC, basic net/fs)
+
+Verified: zImage and hi3798mv200.dtb build with gcc 12.2.
+---
+ arch/arm/boot/dts/hisilicon/Makefile         |   2 +
+ arch/arm/boot/dts/hisilicon/hi3798mv200.dts  |  33 +++++
+ arch/arm/boot/dts/hisilicon/hi3798mv200.dtsi | 137 ++++++++++++++++++
+ arch/arm/configs/hi3798mv200_defconfig       | 142 +++++++++++++++++++
+ arch/arm/mach-hisi/Kconfig                   |  13 ++
+ arch/arm/mach-hisi/Makefile                  |   1 +
+ arch/arm/mach-hisi/hi3798mv200.c             |  24 ++++
+ 7 files changed, 352 insertions(+)
+ create mode 100644 arch/arm/boot/dts/hisilicon/hi3798mv200.dts
+ create mode 100644 arch/arm/boot/dts/hisilicon/hi3798mv200.dtsi
+ create mode 100644 arch/arm/configs/hi3798mv200_defconfig
+ create mode 100644 arch/arm/mach-hisi/hi3798mv200.c
+
+diff --git a/arch/arm/boot/dts/hisilicon/Makefile b/arch/arm/boot/dts/hisilicon/Makefile
+index 5ce0512c0..3495e3a38 100644
+--- a/arch/arm/boot/dts/hisilicon/Makefile
++++ b/arch/arm/boot/dts/hisilicon/Makefile
+@@ -7,6 +7,8 @@ dtb-$(CONFIG_ARCH_HIP04) += \
+ 	hip04-d01.dtb
+ dtb-$(CONFIG_ARCH_HISI) += \
+ 	hi3519-demb.dtb
++dtb-$(CONFIG_ARCH_HI3798MV200) += \
++	hi3798mv200.dtb
+ dtb-$(CONFIG_ARCH_HIX5HD2) += \
+ 	hisi-x5hd2-dkb.dtb
+ dtb-$(CONFIG_ARCH_SD5203) += \
+diff --git a/arch/arm/boot/dts/hisilicon/hi3798mv200.dts b/arch/arm/boot/dts/hisilicon/hi3798mv200.dts
+new file mode 100644
+index 000000000..a0ddeba0e
+--- /dev/null
++++ b/arch/arm/boot/dts/hisilicon/hi3798mv200.dts
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * HiSilicon Hi3798MV200 board device tree
++ *
++ * Minimal stage-1 board description: boots to shell on PL011 UART0.
++ */
++
++/dts-v1/;
++
++#include "hi3798mv200.dtsi"
++
++/ {
++	model = "HiSilicon Hi3798MV200";
++	compatible = "hisilicon,hi3798mv200";
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++		bootargs = "console=ttyAMA0,115200 earlycon";
++	};
++
++	/*
++	 * Placeholder: U-Boot fixes this up via fdt_fixup_memory_banks().
++	 * Adjust size here if booting with a static DT and no fixup.
++	 */
++	memory@0 {
++		device_type = "memory";
++		reg = <0x0 0x40000000>; /* 1 GiB */
++	};
++};
++
++&uart0 {
++	status = "okay";
++};
+diff --git a/arch/arm/boot/dts/hisilicon/hi3798mv200.dtsi b/arch/arm/boot/dts/hisilicon/hi3798mv200.dtsi
+new file mode 100644
+index 000000000..db7f2bca1
+--- /dev/null
++++ b/arch/arm/boot/dts/hisilicon/hi3798mv200.dtsi
+@@ -0,0 +1,137 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * HiSilicon Hi3798MV200 SoC device tree
++ *
++ * Cortex-A53 (ARMv8) running in AArch32 mode.
++ *
++ * Stage 1: CPU / PSCI / GIC / arch timer / PL011 UART.
++ * More peripherals (MMC, GPIO, CRG, PCIe, ...) are added incrementally.
++ */
++
++#include <dt-bindings/interrupt-controller/arm-gic.h>
++#include <dt-bindings/interrupt-controller/irq.h>
++
++/ {
++	#address-cells = <1>;
++	#size-cells = <1>;
++	interrupt-parent = <&gic>;
++
++	aliases {
++		serial0 = &uart0;
++		serial2 = &uart2;
++		serial3 = &uart3;
++	};
++
++	cpus {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		cpu0: cpu@0 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a53";
++			reg = <0>;
++			enable-method = "psci";
++		};
++
++		cpu1: cpu@1 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a53";
++			reg = <1>;
++			enable-method = "psci";
++		};
++
++		cpu2: cpu@2 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a53";
++			reg = <2>;
++			enable-method = "psci";
++		};
++
++		cpu3: cpu@3 {
++			device_type = "cpu";
++			compatible = "arm,cortex-a53";
++			reg = <3>;
++			enable-method = "psci";
++		};
++	};
++
++	psci {
++		compatible = "arm,psci-0.2";
++		method = "smc";
++	};
++
++	gic: interrupt-controller@f1001000 {
++		compatible = "arm,cortex-a9-gic";
++		#interrupt-cells = <3>;
++		#address-cells = <0>;
++		interrupt-controller;
++		/* GIC distributor, GIC CPU interface */
++		reg = <0xf1001000 0x1000>,
++		      <0xf1002000 0x100>;
++	};
++
++	timer {
++		compatible = "arm,armv7-timer";
++		interrupts = <GIC_PPI 13 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 14 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 11 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>,
++			     <GIC_PPI 10 (GIC_CPU_MASK_SIMPLE(4) | IRQ_TYPE_LEVEL_LOW)>;
++		clock-frequency = <24000000>;
++	};
++
++	xtal_clk: xtal-clk {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <24000000>;
++		clock-output-names = "clk24M";
++	};
++
++	clk_75m: clk-75m {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <75000000>;
++		clock-output-names = "clk75M";
++	};
++
++	soc {
++		compatible = "simple-bus";
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges;
++
++		uart0: serial@f8b00000 {
++			compatible = "arm,pl011", "arm,primecell";
++			reg = <0xf8b00000 0x1000>;
++			interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&clk_75m>, <&clk_75m>;
++			clock-names = "uartclk", "apb_pclk";
++			status = "okay";
++		};
++
++		uart2: serial@f8b02000 {
++			compatible = "arm,pl011", "arm,primecell";
++			reg = <0xf8b02000 0x1000>;
++			interrupts = <GIC_SPI 51 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&clk_75m>, <&clk_75m>;
++			clock-names = "uartclk", "apb_pclk";
++			status = "disabled";
++		};
++
++		uart3: serial@f8b03000 {
++			compatible = "arm,pl011", "arm,primecell";
++			reg = <0xf8b03000 0x1000>;
++			interrupts = <GIC_SPI 52 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&clk_75m>, <&clk_75m>;
++			clock-names = "uartclk", "apb_pclk";
++			status = "disabled";
++		};
++
++		watchdog@f8a2c000 {
++			compatible = "arm,sp805", "arm,primecell";
++			reg = <0xf8a2c000 0x1000>;
++			clocks = <&xtal_clk>, <&xtal_clk>;
++			clock-names = "wdogclk", "apb_pclk";
++			status = "disabled";
++		};
++	};
++};
+diff --git a/arch/arm/configs/hi3798mv200_defconfig b/arch/arm/configs/hi3798mv200_defconfig
+new file mode 100644
+index 000000000..8993e82dc
+--- /dev/null
++++ b/arch/arm/configs/hi3798mv200_defconfig
+@@ -0,0 +1,142 @@
++# hi3798mv200_defconfig
++# Minimal boot configuration for HiSilicon Hi3798MV200 (Cortex-A53, AArch32)
++# Target: Linux 6.12, boot to shell via PL011 UART console
++#
++# Derived from arch/arm/configs/hisi_defconfig + 4.4 vendor defconfig
++# Stage 1: boot to shell (no MSP drivers, no media stack)
++
++# ---------------------------------------------------------------
++# System type
++# ---------------------------------------------------------------
++CONFIG_ARCH_HISI=y
++CONFIG_ARCH_HI3798MV200=y
++CONFIG_SMP=y
++CONFIG_NR_CPUS=4
++CONFIG_ARM_PSCI=y
++
++# ---------------------------------------------------------------
++# CPU / cache / FPU
++# ---------------------------------------------------------------
++CONFIG_AEABI=y
++CONFIG_ARM_L1_CACHE_SHIFT_6=y
++CONFIG_VFP=y
++CONFIG_NEON=y
++CONFIG_KERNEL_MODE_NEON=y
++
++# ---------------------------------------------------------------
++# Memory layout (matches vendor 4.4 config)
++# ---------------------------------------------------------------
++CONFIG_HIGHMEM=y
++CONFIG_FORCE_MAX_ZONEORDER=11
++CONFIG_VMSPLIT_3G=y
++
++# ---------------------------------------------------------------
++# Timers / IRQ
++# ---------------------------------------------------------------
++CONFIG_ARM_ARCH_TIMER=y
++CONFIG_ARM_ARCH_TIMER_EVTSTREAM=y
++CONFIG_ARM_TIMER_SP804=y
++CONFIG_ARM_GIC=y
++CONFIG_HZ_1000=y
++CONFIG_NO_HZ_IDLE=y
++CONFIG_HIGH_RES_TIMERS=y
++
++# ---------------------------------------------------------------
++# Boot: DTB appended to zImage, keep bootloader cmdline
++# ---------------------------------------------------------------
++CONFIG_ARM_APPENDED_DTB=y
++CONFIG_ARM_ATAG_DTB_COMPAT=y
++CONFIG_ARM_ATAG_DTB_COMPAT_CMDLINE_FROM_BOOTLOADER=y
++CONFIG_CMDLINE="console=ttyAMA0,115200 earlycon"
++CONFIG_CMDLINE_FROM_BOOTLOADER=y
++
++# ---------------------------------------------------------------
++# Power management
++# ---------------------------------------------------------------
++CONFIG_PM=y
++
++# ---------------------------------------------------------------
++# Initramfs / devtmpfs
++# ---------------------------------------------------------------
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_DEVTMPFS=y
++CONFIG_DEVTMPFS_MOUNT=y
++
++# ---------------------------------------------------------------
++# Serial console (PL011 @ 0xF8B00000)
++# ---------------------------------------------------------------
++CONFIG_SERIAL_AMBA_PL011=y
++CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
++CONFIG_SERIAL_OF_PLATFORM=y
++CONFIG_SERIAL_EARLYCON=y
++
++# ---------------------------------------------------------------
++# Networking (basic)
++# ---------------------------------------------------------------
++CONFIG_NET=y
++CONFIG_PACKET=y
++CONFIG_UNIX=y
++CONFIG_INET=y
++CONFIG_IP_PNP=y
++CONFIG_IP_PNP_DHCP=y
++
++# ---------------------------------------------------------------
++# Storage (eMMC / SD via DesignWare MMC)
++# ---------------------------------------------------------------
++CONFIG_MMC=y
++CONFIG_MMC_DW=y
++CONFIG_MMC_DW_PLTFM=y
++
++# ---------------------------------------------------------------
++# Common peripherals
++# ---------------------------------------------------------------
++CONFIG_I2C=y
++CONFIG_I2C_DESIGNWARE_CORE=y
++CONFIG_I2C_DESIGNWARE_PLATFORM=y
++CONFIG_SPI=y
++CONFIG_SPI_PL022=y
++CONFIG_PINCTRL_SINGLE=y
++CONFIG_GPIOLIB=y
++CONFIG_GPIO_DWAPB=y
++CONFIG_MFD_SYSCON=y
++CONFIG_POWER_RESET=y
++CONFIG_POWER_RESET_SYSCON=y
++CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_PL031=y
++CONFIG_DMADEVICES=y
++CONFIG_PL330_DMA=y
++CONFIG_DW_DMAC=y
++CONFIG_PWM=y
++CONFIG_USB=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_HCD_PLATFORM=y
++CONFIG_USB_OHCI_HCD=y
++CONFIG_USB_OHCI_HCD_PLATFORM=y
++CONFIG_USB_STORAGE=y
++CONFIG_NOP_USB_XCEIV=y
++
++# ---------------------------------------------------------------
++# Filesystems
++# ---------------------------------------------------------------
++CONFIG_EXT4_FS=y
++CONFIG_TMPFS=y
++CONFIG_PROC_FS=y
++CONFIG_SYSFS=y
++
++# ---------------------------------------------------------------
++# Debug / diagnostics
++# ---------------------------------------------------------------
++CONFIG_PRINTK_TIME=y
++CONFIG_DEBUG_FS=y
++CONFIG_DEBUG_INFO_NONE=y
++
++# ---------------------------------------------------------------
++# Explicitly disabled (not needed for stage 1)
++# ---------------------------------------------------------------
++# CONFIG_ARCH_HI3xxx is not set
++# CONFIG_ARCH_HIP01 is not set
++# CONFIG_ARCH_HIP04 is not set
++# CONFIG_ARCH_HIX5HD2 is not set
++# CONFIG_ARCH_SD5203 is not set
++# CONFIG_SUSPEND is not set
+diff --git a/arch/arm/mach-hisi/Kconfig b/arch/arm/mach-hisi/Kconfig
+index 7b3440687..ed6c12fdb 100644
+--- a/arch/arm/mach-hisi/Kconfig
++++ b/arch/arm/mach-hisi/Kconfig
+@@ -62,6 +62,19 @@ config ARCH_SD5203
+ 	help
+ 	  Support for Hisilicon SD5203 SoC family
+ 
++config ARCH_HI3798MV200
++	bool "Hisilicon Hi3798MV200 family"
++	depends on ARCH_MULTI_V7
++	select ARM_ARCH_TIMER
++	select ARM_PSCI
++	select COMMON_CLK
++	select PINCTRL
++	select PINCTRL_SINGLE
++	help
++	  Support for Hisilicon Hi3798MV200 SoC family.
++	  This is a Cortex-A53 (ARMv8) SoC running in AArch32 mode.
++	  SMP and power management are provided by PSCI firmware.
++
+ endmenu
+ 
+ endif
+diff --git a/arch/arm/mach-hisi/Makefile b/arch/arm/mach-hisi/Makefile
+index 39476355e..3ff3963c6 100644
+--- a/arch/arm/mach-hisi/Makefile
++++ b/arch/arm/mach-hisi/Makefile
+@@ -8,3 +8,4 @@ CFLAGS_platmcpm.o	:= -march=armv7-a
+ obj-y	+= hisilicon.o
+ obj-$(CONFIG_MCPM)		+= platmcpm.o
+ obj-$(CONFIG_SMP)		+= platsmp.o hotplug.o
++obj-$(CONFIG_ARCH_HI3798MV200)	+= hi3798mv200.o
+diff --git a/arch/arm/mach-hisi/hi3798mv200.c b/arch/arm/mach-hisi/hi3798mv200.c
+new file mode 100644
+index 000000000..48577ecd9
+--- /dev/null
++++ b/arch/arm/mach-hisi/hi3798mv200.c
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * HiSilicon Hi3798MV200 (Cortex-A53, AArch32) machine description
++ *
++ * The SoC runs Linux in 32-bit mode on Cortex-A53 cores. Firmware
++ * provides PSCI 0.2 (SMC conduit) for SMP bring-up, CPU hotplug and
++ * system reset, so almost everything is described by device tree.
++ *
++ * Copyright (c) 2025
++ */
++
++#include <linux/init.h>
++#include <linux/of_platform.h>
++
++#include <asm/mach/arch.h>
++
++static const char *const hi3798mv200_compat[] __initconst = {
++	"hisilicon,hi3798mv200",
++	NULL,
++};
++
++DT_MACHINE_START(HI3798MV200, "HiSilicon Hi3798MV200 (Flattened Device Tree)")
++	.dt_compat	= hi3798mv200_compat,
++MACHINE_END
+-- 
+2.34.1
+

@@ -24,7 +24,11 @@ extern "C" {
 #endif
 #endif /* End of #ifdef __cplusplus */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_stPQSemaphore, 1);
+#else
 DEFINE_SEMAPHORE(g_stPQSemaphore);
+#endif
 
 extern HI_S32  DRV_PQ_Suspend(PM_BASEDEV_S *pdev, pm_message_t state);
 extern HI_S32  DRV_PQ_Resume(PM_BASEDEV_S *pdev);

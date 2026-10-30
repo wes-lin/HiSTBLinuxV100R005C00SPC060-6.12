@@ -42,6 +42,14 @@
 #include "platform/dt/mali4xx_cfg.h"
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define mali_opp_read_lock() do { } while (0)
+#define mali_opp_read_unlock() do { } while (0)
+#else
+#define mali_opp_read_lock() rcu_read_lock()
+#define mali_opp_read_unlock() rcu_read_unlock()
+#endif
+
 static int
 mali_devfreq_target(struct device *dev, unsigned long *target_freq, u32 flags)
 {
@@ -53,14 +61,17 @@ mali_devfreq_target(struct device *dev, unsigned long *target_freq, u32 flags)
 
 	freq = *target_freq;
 
-	rcu_read_lock();
+	mali_opp_read_lock();
 	opp = devfreq_recommended_opp(dev, &freq, flags);
-	voltage = dev_pm_opp_get_voltage(opp);
-	rcu_read_unlock();
 	if (IS_ERR_OR_NULL(opp)) {
-		MALI_PRINT_ERROR(("Failed to get opp (%ld)\n", PTR_ERR(opp)));
-		return PTR_ERR(opp);
+		mali_opp_read_unlock();
+		return opp ? PTR_ERR(opp) : -ENODEV;
 	}
+	voltage = dev_pm_opp_get_voltage(opp);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	dev_pm_opp_put(opp);
+#endif
+	mali_opp_read_unlock();
 
 	MALI_DEBUG_PRINT(2, ("mali_devfreq_target:set_freq = %lld flags = 0x%x\n", freq, flags));
 	/*
@@ -173,13 +184,14 @@ static int mali_devfreq_init_freq_table(struct mali_device *mdev,
 	if (err)
 		return err;
 
-	rcu_read_lock();
+	mali_opp_read_lock();
 	count = dev_pm_opp_get_opp_count(mdev->dev);
-	if (count < 0) {
-		rcu_read_unlock();
-		return count;
+	if (count <= 0) {
+		mali_opp_read_unlock();
+		term_opps(mdev->dev);
+		return count < 0 ? count : -ENODEV;
 	}
-	rcu_read_unlock();
+	mali_opp_read_unlock();
 
 	MALI_DEBUG_PRINT(2, ("mali devfreq table count %d\n", count));
 
@@ -188,20 +200,28 @@ static int mali_devfreq_init_freq_table(struct mali_device *mdev,
 	if (!dp->freq_table)
 		return -ENOMEM;
 
-	rcu_read_lock();
+	mali_opp_read_lock();
 	for (i = 0; i < count; i++, freq++) {
 		opp = dev_pm_opp_find_freq_ceil(mdev->dev, &freq);
 		if (IS_ERR(opp))
 			break;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		dev_pm_opp_put(opp);
+#endif
 		dp->freq_table[i] = freq;
 		MALI_DEBUG_PRINT(2, ("mali devfreq table array[%d] = %d\n", i, freq));
 	}
-	rcu_read_unlock();
+	mali_opp_read_unlock();
 
-	if (count != i)
+	if (count != i) {
 		MALI_PRINT_ERROR(("Unable to enumerate all OPPs (%d!=%d)\n",
 				  count, i));
+		kfree(dp->freq_table);
+		dp->freq_table = NULL;
+		term_opps(mdev->dev);
+		return -ENODEV;
+	}
 
 	dp->max_state = i;
 
@@ -210,9 +230,10 @@ static int mali_devfreq_init_freq_table(struct mali_device *mdev,
 
 static void mali_devfreq_term_freq_table(struct mali_device *mdev)
 {
-	struct devfreq_dev_profile *dp = mdev->devfreq->profile;
+	struct devfreq_dev_profile *dp = &mdev->devfreq_profile;
 
 	kfree(dp->freq_table);
+	dp->freq_table = NULL;
 	term_opps(mdev->dev);
 }
 
@@ -251,7 +272,23 @@ int mali_devfreq_init(struct mali_device *mdev)
 	if (mali_devfreq_init_freq_table(mdev, dp))
 		return -EFAULT;
 
-#if defined(UTGARD_HISILICON_PLUGIN) /* Hisi governor */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	/* Boot frequency may not belong to the OPP table used by devfreq stats. */
+	{
+		unsigned long initial = dp->freq_table[0];
+		err = mali_devfreq_target(mdev->dev, &initial, 0);
+		if (err) {
+			mali_devfreq_term_freq_table(mdev);
+			return err;
+		}
+		dp->initial_freq = initial;
+	}
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	/* Initial native port has one 400 MHz OPP; vendor gpu_ondemand is absent. */
+	mdev->devfreq = devfreq_add_device(mdev->dev, dp, "performance", NULL);
+#elif defined(UTGARD_HISILICON_PLUGIN) /* Hisi governor */
 	mdev->devfreq = devfreq_add_device(mdev->dev, dp,
 					   "gpu_ondemand", NULL);
 #else

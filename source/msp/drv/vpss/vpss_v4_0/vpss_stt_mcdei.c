@@ -172,7 +172,7 @@ HI_S32 VPSS_ST_RGME_DeInit(VPSS_ST_RGME_S *pstStRgme)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstStRgme->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStRgme->stTEEBuf));
 #endif
     }
@@ -442,7 +442,7 @@ HI_S32 VPSS_ST_BLKMV_DeInit(VPSS_ST_BLKMV_S *pstStBlkmv)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstStBlkmv->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStBlkmv->stTEEBuf));
 #endif
     }
@@ -715,7 +715,7 @@ HI_S32 VPSS_ST_BLKMT_DeInit(VPSS_ST_BLKMT_S *pstStBLKMT)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstStBLKMT->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStBLKMT->stTEEBuf));
 #endif
     }
@@ -978,7 +978,7 @@ HI_S32 VPSS_ST_DICNT_DeInit(VPSS_ST_DICNT_S *pstStDICNT)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstStDICNT->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStDICNT->stTEEBuf));
 #endif
     }
@@ -1254,7 +1254,7 @@ HI_S32 VPSS_ST_PRJH_DeInit(VPSS_ST_PRJH_S *pstStPrjh)
     {
 #ifdef HI_TEE_SUPPORT
         (HI_VOID)HI_DRV_SECSMMU_Release(&pstStPrjh->stTEEBuf);
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStPrjh->stTEEBuf));
 #endif
     }
@@ -1525,7 +1525,7 @@ HI_S32 VPSS_ST_PRJV_DeInit(VPSS_ST_PRJV_S *pstStPrjv)
     {
 #ifdef HI_TEE_SUPPORT
         HI_DRV_SECSMMU_Release(&(pstStPrjv->stTEEBuf));
-#else
+#elif defined(HI_VPSS_SMMU_SUPPORT)
         HI_DRV_SMMU_UnmapAndRelease(&(pstStPrjv->stTEEBuf));
 #endif
     }

@@ -1,0 +1,13 @@
+[Unit]
+Description=Hi3798MV200 Linux 6.12 physical MMZ and display drivers
+ConditionPathExists=/lib/modules/%v/kernel/drivers/histb612/hi_fb.ko
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/histb612-load-display display
+RemainAfterExit=yes
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

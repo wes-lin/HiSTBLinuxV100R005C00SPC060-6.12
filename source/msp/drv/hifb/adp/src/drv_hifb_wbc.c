@@ -220,7 +220,7 @@ HI_VOID HIFB_WBC_DinitLayer(HIFB_LAYER_ID_E enLayerId)
     HIFB_WBC2_SetEnable          (HI_FALSE);
 
 #ifndef HI_BUILD_IN_BOOT
-    (HI_VOID)OPTM_SetCallbackToDisp(enGPId, (IntCallBack)DRV_HIFB_ADP_UpDataCallBack, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_FALSE);
+    (HI_VOID)OPTM_SetCallbackToDisp(enGPId, DRV_HIFB_ADP_UpdateNotify, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_FALSE);
 #endif
     (HI_VOID)OPTM_GFX_ReleaseClutBuf(enLayerId);
 
@@ -274,7 +274,7 @@ HI_VOID HIFB_WBC_InitLayer(HIFB_LAYER_ID_E enLayerId)
     }
 
 #ifndef HI_BUILD_IN_BOOT
-    Ret = OPTM_SetCallbackToDisp(enGPId, (IntCallBack)DRV_HIFB_ADP_UpDataCallBack, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_TRUE);
+    Ret = OPTM_SetCallbackToDisp(enGPId, DRV_HIFB_ADP_UpdateNotify, HI_DRV_DISP_C_INTPOS_90_PERCENT, HI_TRUE);
     if (HI_SUCCESS != Ret)
     {
         HIFB_ERROR("unable to register to disp for slv layer!\n");

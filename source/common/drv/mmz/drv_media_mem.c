@@ -52,6 +52,9 @@
 #include <linux/err.h>
 #include "drv_media_mem.h"
 #include "hi_kernel_adapt.h"
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include "hi_drv_mmz.h"
+#endif
 #include "hi_debug.h"
 
 #define DEFAULT_ALLOC 0
@@ -1659,6 +1662,33 @@ static int client_init(void)
 }
 
 static int init_done;
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+int HI_DRV_MMZ_GetPoolSize(HI_U32 *size_mb)
+{
+    hil_mmz_t *zone;
+    u64 total = 0;
+
+    if (!size_mb)
+        return -EINVAL;
+    down(&mmz_lock);
+    if (!READ_ONCE(init_done)) {
+        up(&mmz_lock);
+        return -ENODEV;
+    }
+    list_for_each_entry(zone, &mmz_list, list) {
+        if (!zone->iommu)
+            total += zone->nbytes;
+    }
+    up(&mmz_lock);
+    if ((total >> 20) > U32_MAX)
+        return -EOVERFLOW;
+    *size_mb = total >> 20;
+    return 0;
+}
+EXPORT_SYMBOL(HI_DRV_MMZ_GetPoolSize);
+#endif
+
 
 int HI_DRV_MMZ_Init(void)
 {

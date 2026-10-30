@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+case "$(uname -r)" in
+ 6.12.0-media-physical-00001-g53903f4b3588-dirty|6.12.0-media-audio-00001-g53903f4b3588-dirty) ;;
+ *) echo "Requires a matching HiSTB 6.12 media kernel" >&2; exit 1 ;;
+esac
+case "${1:-core}" in
+ core) modules='hi_media hi_mmz hi_common' ;;
+ display) modules='hi_media hi_mmz hi_common hi_pdm hi_pq hi_hdmi hi_vou hi_tde hi_fb' ;;
+ *) echo "Usage: $0 [core|display]" >&2; exit 2 ;;
+esac
+for module in $modules; do
+ echo "Loading $module"
+ modprobe "$module"
+done

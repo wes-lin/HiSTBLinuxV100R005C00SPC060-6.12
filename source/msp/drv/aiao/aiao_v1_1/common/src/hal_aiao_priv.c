@@ -1,3 +1,4 @@
+#include <linux/version.h>
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -9,7 +10,6 @@
  * main\1    2012-09-22   sdk     NULL         init.
  ********************************************************************************/
 
-#include <asm/setup.h>
 #include <asm/io.h>
 #include <linux/delay.h>
 
@@ -557,7 +557,11 @@ static HI_VOID IOAddressMap(HI_VOID)
     HI_VOID *pRegAIAOVirAddr;
     HI_S32 ch;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    pRegAIAOVirAddr = ioremap(AIAO_CBB_REGBASE, AIAO_REG_SIZE);
+#else
     pRegAIAOVirAddr = ioremap_nocache(AIAO_CBB_REGBASE, AIAO_REG_SIZE);
+#endif
     g_pAIAOComReg = (S_AIAO_COM_REGS_TYPE *)pRegAIAOVirAddr;
 
     for (ch = 0; ch < AIAO_MAX_RX_PORT_NUMBER; ch++)

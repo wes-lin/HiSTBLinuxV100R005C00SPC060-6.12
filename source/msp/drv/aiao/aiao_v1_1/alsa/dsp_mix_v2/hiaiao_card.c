@@ -1,3 +1,4 @@
+#include "alsa_aiao_compat.h"
 #include <linux/clk.h>
 #include <linux/module.h>
 #include <sound/soc.h>
@@ -12,6 +13,22 @@
 #else
 #define TRP()
 #define ATRC(fmt, ...)
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static struct snd_soc_dai_link_component hiaiao_cpus[] = {
+    { .dai_name = "hisi-i2s" },
+};
+static struct snd_soc_dai_link_component hiaiao_platforms[] = {
+    { .name = "hisi-audio" },
+};
+static struct snd_soc_dai_link_component hiaiao_codecs[] = {
+#ifdef HI_ALSA_TLV320_SUPPORT
+    { .name = "tlv320aic3x-codec.0-0018", .dai_name = "tlv320aic3x-hifi" },
+#else
+    { .name = "hi-aiao", .dai_name = "aiao-hifi" },
+#endif
+};
 #endif
 
 static struct snd_soc_card snd_soc_hiaiao;
@@ -30,7 +47,11 @@ static int hisi_alsa_codec_hw_params(struct snd_pcm_substream* substream,
                                      struct snd_pcm_hw_params* params)
 {
     struct snd_soc_pcm_runtime* rtd = substream->private_data;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct snd_soc_dai* codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+#else
     struct snd_soc_dai* codec_dai = rtd->codec_dai;
+#endif
     unsigned int freq = params_rate(params);
     unsigned int mclk;
     int ret;
@@ -61,10 +82,19 @@ static struct snd_soc_dai_link hiaiao_dai[] =
     { /* Primary Playback i/f */
         .name = "AIAO Primary ",
         .stream_name = "Playback",
+        #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        .cpus = hiaiao_cpus,
+        .num_cpus = ARRAY_SIZE(hiaiao_cpus),
+        .codecs = hiaiao_codecs,
+        .num_codecs = ARRAY_SIZE(hiaiao_codecs),
+        .platforms = hiaiao_platforms,
+        .num_platforms = ARRAY_SIZE(hiaiao_platforms),
+#else
         .cpu_dai_name = "hisi-i2s",
         .codec_dai_name = "tlv320aic3x-hifi",
         .platform_name = "hisi-audio",
         .codec_name = "tlv320aic3x-codec.0-0018",
+#endif
         .init = hisi_alsa_codec_init,   //#if 1//def HI_ALSA_TLV320_SUPPORT
         .ops = &hisi_codec_ops,
     },
@@ -96,10 +126,19 @@ static struct snd_soc_dai_link hiaiao_dai[] =
     { /* Primary Playback i/f */
         .name = "AIAO Primary TX",
         .stream_name = "Playback",
+        #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        .cpus = hiaiao_cpus,
+        .num_cpus = ARRAY_SIZE(hiaiao_cpus),
+        .codecs = hiaiao_codecs,
+        .num_codecs = ARRAY_SIZE(hiaiao_codecs),
+        .platforms = hiaiao_platforms,
+        .num_platforms = ARRAY_SIZE(hiaiao_platforms),
+#else
         .cpu_dai_name = "hisi-i2s",
         .codec_dai_name = "aiao-hifi",
         .platform_name = "hisi-audio",
         .codec_name = "hi-aiao",
+#endif
         .init = hisi_codec_init,
         .ops = &hisi_codec_ops,
     },
@@ -166,7 +205,7 @@ void hisndcard_exit(void)
 }
 #else
 
-static __init int htd_snd_dev_probe(struct platform_device* pdev)
+static int htd_snd_dev_probe(struct platform_device* pdev)
 {
     struct snd_soc_card* card = &snd_soc_hiaiao;
     int ret;
@@ -182,12 +221,16 @@ static __init int htd_snd_dev_probe(struct platform_device* pdev)
     return ret;
 }
 
-static __exit int htd_snd_dev_remove(struct platform_device* pdev)
+static AIAO_REMOVE_RET htd_snd_dev_remove(struct platform_device* pdev)
 {
     struct snd_soc_card* card = platform_get_drvdata(pdev);
 
     snd_soc_unregister_card(card);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return;
+#else
     return 0;
+#endif
 }
 
 static struct platform_driver htd_sndcard_driver =
@@ -200,7 +243,7 @@ static struct platform_driver htd_sndcard_driver =
 #endif
     },
     .probe  = htd_snd_dev_probe,
-    .remove = __exit_p(htd_snd_dev_remove),
+    .remove = htd_snd_dev_remove,
 };
 
 struct platform_device* hisi_snd_device;
@@ -224,7 +267,12 @@ int hisndcard_init(void)
     }
 
     //register drvier
-    return platform_driver_register(&htd_sndcard_driver);
+    ret = platform_driver_register(&htd_sndcard_driver);
+    if (ret) {
+        platform_device_unregister(hisi_snd_device);
+        hisi_snd_device = NULL;
+    }
+    return ret;
 }
 
 void hisndcard_exit(void)
@@ -241,7 +289,7 @@ extern void aiao_codec_deinit(void);
 extern void hiaudio_i2s_deinit(void);
 extern void hiaudio_dma_deinit(void);
 
-//static int __init hisnd_module_init(void)
+//static int hisnd_module_init(void)
 int AO_ALSA_ModInit(void)
 {
     int ret;
@@ -289,10 +337,10 @@ Err_I2s_Init:
 //static void __exit hisnd_module_deinit(void)
 void AO_ALSA_ModExit(void)
 {
+    hisndcard_exit();
     aiao_codec_deinit();
     hiaudio_i2s_deinit();
     hiaudio_dma_deinit();
-    hisndcard_exit();
 }
 
 //module_init(hisnd_module_init);
@@ -301,4 +349,6 @@ void AO_ALSA_ModExit(void)
 MODULE_AUTHOR("<HISI Audio Team>");
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("hisi aiao ALSA driver");
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 MODULE_SUPPORTED_DEVICE("{{cv200}}");
+#endif

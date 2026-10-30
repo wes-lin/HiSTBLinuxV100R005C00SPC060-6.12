@@ -581,7 +581,11 @@ HI_S32 DRV_PQ_ProcRead(struct seq_file *s, HI_VOID *data)
     DRV_PQ_GetDefaultParam(&bDefault);
 
     PROC_PRINT(s, "================================ PQ Bin Information =================================\n");
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    PROC_PRINT(s, "%-20s: %s %s\n", "Driver version", "PQ_V4_0"PQ_MODIFY_TIME, VERSION_STRING);
+#else
     PROC_PRINT(s, "%-20s: %s %s\n", "Driver version", "PQ_V4_0"PQ_MODIFY_TIME, "[Build Time:"__DATE__", "__TIME__"]");
+#endif
     PROC_PRINT(s, "%-20s: %s\n", "PQ Bin version", PQ_VERSION);
     PROC_PRINT(s, "%-20s: %d\n", "PQ Bin size", u32SizeOfPqParam);
 

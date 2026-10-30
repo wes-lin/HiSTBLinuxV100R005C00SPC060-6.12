@@ -1,3 +1,6 @@
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#include <linux/timekeeping.h>
 /******************************************************************************
 
   Copyright (C), 2014-2016, Hisilicon. Co., Ltd.
@@ -62,6 +65,13 @@ HI_VOID HDMI_OSAL_FileClose(struct file * pFile)
 **/
 HI_S32 HDMI_OSAL_FileRead(struct file * pFile,  HI_U8* ps8Buf, HI_U32 u32Len)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (!pFile || !ps8Buf)
+        return -ENOENT;
+    if (!(pFile->f_mode & FMODE_READ))
+        return -EACCES;
+    return kernel_read(pFile, ps8Buf, u32Len, &pFile->f_pos);
+#else
     HI_S32 s32ReadLen = 0;
     mm_segment_t stOld_FS = {0};
 
@@ -87,6 +97,7 @@ HI_S32 HDMI_OSAL_FileRead(struct file * pFile,  HI_U8* ps8Buf, HI_U32 u32Len)
     set_fs(stOld_FS);
 
     return s32ReadLen;
+#endif
 }
 
 
@@ -94,6 +105,13 @@ HI_S32 HDMI_OSAL_FileRead(struct file * pFile,  HI_U8* ps8Buf, HI_U32 u32Len)
 **/
 HI_S32 HDMI_OSAL_FileWrite(struct file* pFile, HI_S8* ps8Buf, HI_U32 u32Len)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (!pFile || !ps8Buf)
+        return -ENOENT;
+    if (!(pFile->f_mode & FMODE_WRITE))
+        return -EACCES;
+    return kernel_write(pFile, ps8Buf, u32Len, &pFile->f_pos);
+#else
     HI_S32 s32WriteLen = 0;
     mm_segment_t stOld_FS = {0};
 
@@ -115,6 +133,7 @@ HI_S32 HDMI_OSAL_FileWrite(struct file* pFile, HI_S8* ps8Buf, HI_U32 u32Len)
     set_fs(stOld_FS);
 
     return s32WriteLen;
+#endif
 }
 
 /******************************************************************************/
@@ -188,6 +207,9 @@ HI_U32 HDMI_OSAL_GetTimeInMs(HI_VOID)
 **/
 HI_U32 HDMI_OSAL_GetTimeInUs(HI_VOID)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return (HI_U32)div_u64(ktime_get_ns(), 1000);
+#else
     HI_U32 CurrUs = 0;
     struct timeval CurrentTime;
 
@@ -195,6 +217,7 @@ HI_U32 HDMI_OSAL_GetTimeInUs(HI_VOID)
     CurrUs = (HI_U32)(CurrentTime.tv_sec*1000000 + CurrentTime.tv_usec);
 
     return CurrUs;
+#endif
 }
 
 /******************************************************************************/

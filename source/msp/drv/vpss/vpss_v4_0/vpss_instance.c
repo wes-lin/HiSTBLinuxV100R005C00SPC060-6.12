@@ -1270,6 +1270,11 @@ HI_S32 VPSS_INST_Init(VPSS_INSTANCE_S *pstInstance, HI_DRV_VPSS_CFG_S *pstVpssCf
     HI_S32 s32Ret;
     HI_U32 u32MemSize = 0;
 
+#ifdef HI_MEDIA_PHYSICAL
+    if (pstVpssCfg->bSecure)
+        return HI_FAILURE;
+#endif
+
     memset(pstInstance, 0, sizeof(VPSS_INSTANCE_S));
 
     VPSS_OSAL_InitLOCK(&(pstInstance->stInstLock), 1);
@@ -1660,6 +1665,10 @@ HI_S32 VPSS_INST_SetInstCfg(VPSS_INSTANCE_S *pstInstance,
     unsigned long flags;
     HI_DRV_VPSS_CFG_S *pstInstUsrcCfg;
 
+#ifdef HI_MEDIA_PHYSICAL
+    if (pstVpssCfg->bSecure)
+        return HI_FAILURE;
+#endif
     pstInstUsrcCfg = &(pstInstance->stUsrInstCfg);
 
     //VPSS_OSAL_DownLock(&(pstInstance->stInstLock));

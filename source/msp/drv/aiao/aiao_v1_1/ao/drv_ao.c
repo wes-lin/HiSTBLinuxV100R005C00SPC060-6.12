@@ -1,3 +1,12 @@
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <asm/hisi-bootparams.h>
+#include <linux/sizes.h>
+#endif
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
 /******************************************************************************
 
   Copyright (C), 2001-2011, Hisilicon Tech. Co., Ltd.
@@ -126,7 +135,11 @@ HI_S32 AO_DRV_Kopen(struct file* file);
 HI_S32 AO_DRV_Krelease(struct file* file);
 HI_S32 AO_Snd_Kclose(HI_UNF_SND_E arg, struct file* file);
 static  HI_VOID AO_SND_UpdateRenderRawInfo(HI_UNF_SND_E enSound, HI_UNF_SND_HDMI_MODE_E enMode);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_AoMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_AoMutex);
+#endif
 
 /**
  * AO_DRV_GetPllCfg - read EPLL frac and int register cfg
@@ -453,10 +466,71 @@ static HI_S32 AOGetOpenAttrFromPDM(AO_SND_OpenDefault_Param_S* pstSndDefaultAttr
  * 2. if audio is not set in bootargs, then use default setting
  * 3. audio_options_string is defined in kernel
  */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+/* Return the last audio= token from the final command line, bounded by size. */
+static int ao_copy_audio_option(const char *line, char *options, size_t size)
+{
+    const char *candidate = NULL;
+    size_t length = 0;
+
+    while (*line) {
+        size_t token;
+
+        line += strspn(line, " \t");
+        token = strcspn(line, " \t");
+        if (token >= 6 && !strncmp(line, "audio=", 6)) {
+            candidate = line + 6;
+            length = token - 6;
+        }
+        line += token;
+    }
+    if (!candidate) {
+#ifdef HI_MEDIA_PHYSICAL
+        /* Initial ALSA validation uses HDMI without a legacy GPIO module. */
+        candidate = "noadac,nospdif";
+        length = strlen(candidate);
+#else
+        return -ENOENT;
+#endif
+    }
+    if (!size || length >= size)
+        return -E2BIG;
+    memcpy(options, candidate, length);
+    options[length] = '\0';
+    return 0;
+}
+
+static int ao_get_audio_options(char *options, size_t size)
+{
+    size_t length = hisi_boot_cmdline(NULL, 0);
+    char *line;
+    int ret;
+
+    if (length >= SZ_64K)
+        return -E2BIG;
+    line = kmalloc(length + 1, GFP_KERNEL);
+    if (!line)
+        return -ENOMEM;
+    hisi_boot_cmdline(line, length + 1);
+    ret = ao_copy_audio_option(line, options, size);
+    kfree(line);
+    return ret;
+}
+#else
 extern char* audio_options_string;
+#endif
 
 static HI_S32 AOGetOpenAttrFromBootargs(AO_SND_OpenDefault_Param_S* pstAttr)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    char options[64];
+    const char *audio_options_string = options;
+    int ret = ao_get_audio_options(options, sizeof(options));
+
+    if (ret)
+        return ret;
+#endif
+
     if (HI_NULL == audio_options_string)
     {
         return HI_FAILURE;
@@ -646,11 +720,17 @@ static HI_VOID AOGetDefGeqAttr(HI_UNF_SND_GEQ_ATTR_S* pstGeqAttr)
 #endif
 
 #ifndef HI_SND_DSP_SUPPORT
+#ifdef HI_MEDIA_PHYSICAL
+#define AO_MMZ_ALLOC_CACHED HI_DRV_MMZ_AllocCached
+#else
+#define AO_MMZ_ALLOC_CACHED HI_DRV_MMZ_Alloc
+#endif
+
 static HI_S32 AOAllocCacheAipBuf(SND_CARD_STATE_S* pCard)
 {
     HI_S32 Ret = HI_SUCCESS;
 
-    Ret = HI_DRV_MMZ_Alloc("AO_MAipPcm", MMZ_OTHERS, AO_TRACK_PCM_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
+    Ret = AO_MMZ_ALLOC_CACHED("AO_MAipPcm", MMZ_OTHERS, AO_TRACK_PCM_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
                            &pCard->stTrackRbfMmz[SND_AIP_TYPE_PCM]);
     if (HI_SUCCESS != Ret)
     {
@@ -667,7 +747,7 @@ static HI_S32 AOAllocCacheAipBuf(SND_CARD_STATE_S* pCard)
 
     if (SND_MODE_NONE != pCard->enSpdifPassthrough)
     {
-        Ret = HI_DRV_MMZ_Alloc("AO_MAipSpdRaw", MMZ_OTHERS, AO_TRACK_LBR_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
+        Ret = AO_MMZ_ALLOC_CACHED("AO_MAipSpdRaw", MMZ_OTHERS, AO_TRACK_LBR_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
                                &pCard->stTrackRbfMmz[SND_AIP_TYPE_SPDIF_RAW]);
         if (HI_SUCCESS != Ret)
         {
@@ -685,11 +765,11 @@ static HI_S32 AOAllocCacheAipBuf(SND_CARD_STATE_S* pCard)
 
     if (SND_MODE_NONE != pCard->enHdmiPassthrough)
     {
-        Ret = HI_DRV_MMZ_Alloc("AO_MAipHdmiRaw", MMZ_OTHERS, AO_TRACK_HBR_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
+        Ret = AO_MMZ_ALLOC_CACHED("AO_MAipHdmiRaw", MMZ_OTHERS, AO_TRACK_HBR_BUFSIZE_BYTE_MAX, AIAO_BUFFER_ADDR_ALIGN,
                                &pCard->stTrackRbfMmz[SND_AIP_TYPE_HDMI_RAW]);
         if (HI_SUCCESS != Ret)
         {
-            HI_ERR_AO("HI_DRV_MMZ_Alloc(AO_MAipHdmiRaw) failed\n");
+            HI_ERR_AO("AO_MMZ_ALLOC_CACHED(AO_MAipHdmiRaw) failed\n");
             goto ALLOCATE_MAIPHDMIRAW_ERR;
         }
 
@@ -4892,7 +4972,11 @@ HI_S32 SND_AefWriteProc(SND_CARD_STATE_S* pCard, HI_BOOL bBypass, SND_DEBUG_CMD_
             return HI_FAILURE;
         }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
         snprintf(szPath, sizeof(szPath), "%s/sound%d_aef_%02u_%02u_%02u.pcm", szPath, (HI_U32)enSound, now.tm_hour, now.tm_min, now.tm_sec);
 
@@ -4970,6 +5054,7 @@ HI_S32 SND_AefWriteProc(SND_CARD_STATE_S* pCard, HI_BOOL bBypass, SND_DEBUG_CMD_
 HI_S32 SND_WriteProc(SND_CARD_STATE_S* pCard, HI_BOOL bBypass, SND_DEBUG_CMD_CTRL_E enCmd)
 {
     HI_CHAR szPath[AO_SOUND_PATH_NAME_MAXLEN + AO_SOUND_FILE_NAME_MAXLEN] = {0};
+    HI_CHAR storePath[sizeof(szPath)] = {0};
     HI_UNF_SND_E enSound;
     static struct  task_struct* g_pstSndSaveThread = NULL; //name todo
     static SND_PCM_SAVE_ATTR_S stThreadArg;
@@ -4988,15 +5073,19 @@ HI_S32 SND_WriteProc(SND_CARD_STATE_S* pCard, HI_BOOL bBypass, SND_DEBUG_CMD_CTR
 
     if (SND_DEBUG_CMD_CTRL_START == enCmd && pCard->enSaveState == SND_DEBUG_CMD_CTRL_STOP)
     {
-        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(szPath, AO_SOUND_PATH_NAME_MAXLEN))
+        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(storePath, AO_SOUND_PATH_NAME_MAXLEN))
         {
             HI_ERR_AO("get store path failed\n");
             return HI_FAILURE;
         }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
+#endif
 
-        snprintf( szPath, sizeof(szPath), "%s/sound%d_%02u_%02u_%02u.pcm", szPath, (HI_U32)enSound, now.tm_hour, now.tm_min, now.tm_sec);
+        snprintf( szPath, sizeof(szPath), "%s/sound%d_%02u_%02u_%02u.pcm", storePath, (HI_U32)enSound, now.tm_hour, now.tm_min, now.tm_sec);
 
         pCard->pstFileHandle = HI_DRV_FILE_Open(szPath, 1);
         if (!pCard->pstFileHandle)
@@ -8052,6 +8141,12 @@ HI_S32 HI_DRV_AO_Track_Start(HI_HANDLE hSndTrack)
 {
     CHECK_AO_TRACK_OPEN(hSndTrack);
     return AO_Track_Start(hSndTrack);
+}
+
+HI_S32 HI_DRV_AO_Track_Pause(HI_HANDLE hSndTrack)
+{
+    CHECK_AO_TRACK_OPEN(hSndTrack);
+    return AO_Track_Pause(hSndTrack);
 }
 
 HI_S32 HI_DRV_AO_Track_Stop(HI_HANDLE hSndTrack)

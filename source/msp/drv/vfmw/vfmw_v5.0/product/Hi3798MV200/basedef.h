@@ -1,6 +1,13 @@
 #ifndef __BASETYPE_DEFS__
 #define __BASETYPE_DEFS__
 
+#ifdef ENV_ARMLINUX_KERNEL
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/minmax.h>
+#endif
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -59,8 +66,12 @@ extern "C" {
 #endif
 
 /* MAX()/MIN(): 最大最小 */
+#ifndef MAX
 #define MAX(a, b)         (( (a) < (b) ) ?  (b) : (a))
+#endif
+#ifndef MIN
 #define MIN(a, b)         (( (a) > (b) ) ?  (b) : (a))
+#endif
 #define ABS(x)            (( (x) <  0  ) ? -(x) : (x))
 #define SIGN(a)           (( (a)<0 ) ? (-1) : (1))
 #define MEDIAN(a, b, c)   ((a) + (b) + (c) - MIN((a), MIN((b), (c))) - MAX((a), MAX((b), (c))))

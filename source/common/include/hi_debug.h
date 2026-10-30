@@ -183,7 +183,17 @@ extern HI_VOID HI_LogOut(HI_U32 u32Level, HI_MOD_ID_E enModId,
 
 #define MKSTR(exp) # exp
 #define MKMARCOTOSTR(exp) MKSTR(exp)
+#if defined(__KERNEL__)
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_REPRODUCIBLE_KERNEL_VERSION
+#endif
+#endif
+#ifdef HI_REPRODUCIBLE_KERNEL_VERSION
+#define VERSION_STRING ("SDK_VERSION: [" MKMARCOTOSTR(SDK_VERSION) "]")
+#else
 #define VERSION_STRING ("SDK_VERSION: [" MKMARCOTOSTR(SDK_VERSION) "] Build Time: [" __DATE__ ", " __TIME__ "]")
+#endif
 #define USER_VERSION_STRING ("SDK_VERSION: [" MKMARCOTOSTR(SDK_VERSION) "]")
 
 /**Initialize a user module.*/

@@ -1,3 +1,8 @@
+#include <linux/version.h>
+#include <linux/sched/clock.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
 /*******************************************************************************
  *              Copyright 2004 - 2014, Hisilicon Tech. Co., Ltd.
  *                           ALL RIGHTS RESERVED
@@ -8,7 +13,6 @@
  * Version   Date         Author     DefectNum    Description
  * main\1
  ********************************************************************************/
-#include <asm/setup.h>
 #include <linux/interrupt.h>
 
 #include "hi_type.h"
@@ -4799,20 +4803,25 @@ HI_S32 TRACK_WriteProc_SaveData(SND_CARD_STATE_S* pCard, HI_U32 u32TrackID, SND_
     HI_S32 s32Ret;
     SND_TRACK_STATE_S* pTrack;
     HI_CHAR szPath[AO_TRACK_PATH_NAME_MAXLEN + AO_TRACK_FILE_NAME_MAXLEN] = {0};
+    HI_CHAR storePath[sizeof(szPath)] = {0};
     struct tm now;
 
     TRACK_FIND_BY_ID(pCard, u32TrackID, pTrack);
 
     if (SND_DEBUG_CMD_CTRL_START == enCmd && SND_DEBUG_CMD_CTRL_STOP == pTrack->enSaveState)
     {
-        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(szPath, AO_TRACK_PATH_NAME_MAXLEN))
+        if (HI_SUCCESS != HI_DRV_FILE_GetStorePath(storePath, AO_TRACK_PATH_NAME_MAXLEN))
         {
             HI_ERR_AO("get store path failed\n");
             return HI_FAILURE;
         }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
         time_to_tm(get_seconds(), 0, &now);
-        snprintf(szPath, sizeof(szPath), "%s/track%d_%02u_%02u_%02u.pcm", szPath, u32TrackID, now.tm_hour, now.tm_min, now.tm_sec);
+#endif
+        snprintf(szPath, sizeof(szPath), "%s/track%d_%02u_%02u_%02u.pcm", storePath, u32TrackID, now.tm_hour, now.tm_min, now.tm_sec);
         pTrack->fileHandle = HI_DRV_FILE_Open(szPath, 1);
         if (HI_NULL == pTrack->fileHandle)
         {

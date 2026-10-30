@@ -28,7 +28,7 @@ extern "C" {
 
 #ifdef HI_AUDIO_AI_SUPPORT
 extern HI_S32 AI_DRV_ModInit(HI_VOID);
-extern HI_S32 AI_DRV_ModExit(HI_VOID);
+extern HI_VOID AI_DRV_ModExit(HI_VOID);
 #endif
 
 #ifdef HI_ALSA_AO_SUPPORT
@@ -37,7 +37,7 @@ extern void  AO_ALSA_ModExit(void);
 #endif
 
 extern HI_S32 AO_DRV_ModInit(HI_VOID);
-extern HI_S32 AO_DRV_ModExit(HI_VOID);
+extern HI_VOID AO_DRV_ModExit(HI_VOID);
 
 #ifdef HI_AIAO_TIMER_SUPPORT
 extern HI_S32  Timer_DRV_Init(HI_VOID);

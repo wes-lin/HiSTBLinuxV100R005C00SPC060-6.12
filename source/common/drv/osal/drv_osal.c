@@ -91,7 +91,21 @@ HI_S32 HI_OSAL_Vsnprintf(HI_CHAR *pszStr, HI_SIZE_T ulLen, const HI_CHAR *pszFor
 
 struct dma_buf *osal_dma_buf_export(const struct osal_dma_buf_export_info *exp_info)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0))
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct dma_buf_export_info info;
+
+    if (!exp_info)
+        return ERR_PTR(-EINVAL);
+    memset(&info, 0, sizeof(info));
+    info.exp_name = exp_info->exp_name;
+    info.owner = exp_info->owner;
+    info.ops = exp_info->ops;
+    info.size = exp_info->size;
+    info.flags = exp_info->flags;
+    info.resv = exp_info->resv;
+    info.priv = exp_info->priv;
+    return dma_buf_export(&info);
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0))
     return dma_buf_export((struct dma_buf_export_info*)exp_info);
 #else
     return dma_buf_export(exp_info->priv, exp_info->ops, exp_info->size, exp_info->flags, NULL);
@@ -154,3 +168,7 @@ EXPORT_SYMBOL(osal_free_irq);
  #endif
 #endif /* End of #ifdef __cplusplus */
 
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+MODULE_IMPORT_NS(DMA_BUF);
+#endif

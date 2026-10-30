@@ -346,6 +346,7 @@ HI_VOID TdeOsiListTerm(HI_VOID)
     return;
 }
 
+#ifdef TDE_CACH_STRATEGY
 static HI_VOID TdeOsiListFlushNode(TDE_SWNODE_S *pNode)
 {
     TDE_NODE_BUF_S *pNodeBufInfo = NULL;
@@ -402,6 +403,7 @@ static HI_VOID TdeOsiListFlushJob(TDE_SWJOB_S *pstJob)
 
     return;
 }
+#endif /* TDE_CACH_STRATEGY */
 #endif
 
 /*****************************************************************************

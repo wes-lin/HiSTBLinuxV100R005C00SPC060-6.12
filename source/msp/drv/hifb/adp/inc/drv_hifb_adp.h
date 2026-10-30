@@ -438,6 +438,7 @@ OPTM_VDP_GFX_IFMT_E OPTM_PixerFmtTransferToHalFmt(HIFB_COLOR_FMT_E enDataFmt);
 * others:       : NA
 ***************************************************************************************************/
 HI_VOID DRV_HIFB_ADP_UpDataCallBack(HI_VOID* u32Param0, HI_VOID* u32Param1);
+HI_S32 DRV_HIFB_ADP_UpdateNotify(HI_VOID *left, HI_VOID *right);
 
 /**************************************************************************************************
 * func            : OPTM_GfxSetLayerAddr

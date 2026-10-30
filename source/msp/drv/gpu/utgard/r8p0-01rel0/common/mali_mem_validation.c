@@ -21,6 +21,13 @@ typedef struct {
 
 static _mali_mem_validation_t mali_mem_validator = { MALI_INVALID_MEM_ADDR, MALI_INVALID_MEM_ADDR };
 
+/* Called only after GPU clients and their mappings have been torn down. */
+void mali_mem_validation_reset(void)
+{
+	mali_mem_validator.phys_base = MALI_INVALID_MEM_ADDR;
+	mali_mem_validator.size = MALI_INVALID_MEM_ADDR;
+}
+
 _mali_osk_errcode_t mali_mem_validation_add_range(u32 start, u32 size)
 {
 	/* Check that no other MEM_VALIDATION resources exist */

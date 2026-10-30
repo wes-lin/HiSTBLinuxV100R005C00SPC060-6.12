@@ -32,24 +32,41 @@
 
 static struct platform_device *hi_virt_dev = NULL;
 
+int hi_get_irq_byname(char *name);
+
 int hi_get_irq_byname(char *name)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    int irq;
+#else
     struct resource* res = NULL;
+#endif
 
     if (!hi_virt_dev)
     {
-        HI_ERR_SYS("module %s is not registered.\n",name);
+        HI_ERR_SYS("module %s is not registered.\n", name);
         return -1;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    /* Modern OF platform devices expose IRQs through the irqdomain API,
+     * not the legacy platform resource table. */
+    irq = platform_get_irq_byname(hi_virt_dev, name);
+    if (irq < 0)
+    {
+        HI_ERR_SYS("module %s platform_get_irq_byname failed: %d\n", name, irq);
+        return -1;
+    }
+    return irq;
+#else
     res = platform_get_resource_byname(hi_virt_dev, IORESOURCE_IRQ, name);
     if (!res)
     {
         HI_ERR_SYS("module %s  platform_get_resource_byname fail!\n", name);
         return -1;
     }
-
     return res->start;
+#endif
 }
 
 static int hi_virt_drv_probe(struct platform_device *pdev)
@@ -284,6 +301,9 @@ ErrorExit_MMZ:
     DRV_PM_ModExit();
 #endif
 
+#if defined(MODULE) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    platform_driver_unregister(&hi_virt_pltm_driver);
+#endif
     return HI_FAILURE;
 }
 

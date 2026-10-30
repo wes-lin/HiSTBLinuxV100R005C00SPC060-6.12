@@ -1,3 +1,4 @@
+#include "hi_drv_compat.h"
 /*
  * linux/drivers/char/himedia.c
  *
@@ -106,12 +107,12 @@ static int himedia_seq_open(struct inode *inode, struct file *file)
     return seq_open(file, &himedia_seq_ops);
 }
 
-static struct file_operations himedia_proc_fops = {
-    .owner   = THIS_MODULE,
-    .open    = himedia_seq_open,
-    .read    = seq_read,
-    .llseek  = seq_lseek,
-    .release = seq_release,
+static HI_PROC_OPS himedia_proc_fops = {
+    HI_PROC_OWNER
+    .HI_PROC_OPEN    = himedia_seq_open,
+    .HI_PROC_READ    = seq_read,
+    .HI_PROC_LSEEK  = seq_lseek,
+    .HI_PROC_RELEASE = seq_release,
 };
 
 #endif
@@ -346,7 +347,11 @@ HI_S32 DRV_PM_ModInit(HI_VOID)
         goto err0;
     }
 
+    #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    himedia_class = class_create("himediaClass");
+#else
     himedia_class = class_create(THIS_MODULE, "himediaClass");
+#endif
     if (IS_ERR(himedia_class))
     {
         ret = PTR_ERR(himedia_class);

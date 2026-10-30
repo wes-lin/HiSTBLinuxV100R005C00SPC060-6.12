@@ -1,3 +1,9 @@
+#ifdef __KERNEL__
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
+#endif
 #include <linux/string.h>
 #include <linux/time.h>
 
@@ -533,7 +539,7 @@ HI_S32 AUTIL_SetBitZeroOrOne(HI_U32* pu32Val, HI_U32 u32Bit, HI_U32 u32ZeroOrOne
     return HI_SUCCESS;
 }
 
-const AIAO_TRACK_MODE_E AUTIL_TrackModeTransform(HI_UNF_TRACK_MODE_E enMode)
+AIAO_TRACK_MODE_E AUTIL_TrackModeTransform(HI_UNF_TRACK_MODE_E enMode)
 {
     switch (enMode)
     {
@@ -595,7 +601,7 @@ const HI_CHAR *AUTIL_Port2Name(HI_UNF_SND_OUTPUTPORT_E enPort)
 
 }
 
-const HI_UNF_SND_OUTPUTPORT_E AUTIL_PortName2Port(HI_CHAR *pcName)
+HI_UNF_SND_OUTPUTPORT_E AUTIL_PortName2Port(HI_CHAR *pcName)
 {
     if(!strncmp(pcName, "DAC0", 4))
         return HI_UNF_SND_OUTPUTPORT_DAC0;
@@ -925,7 +931,7 @@ const HI_CHAR *AUTIL_PEQType2Name(HI_UNF_PEQ_FILTER_TYPE_E enFltType)
     return "NO";
 }
 
-const HI_UNF_PEQ_FILTER_TYPE_E AUTIL_PEQTypeName2Type(HI_CHAR *pcName)
+HI_UNF_PEQ_FILTER_TYPE_E AUTIL_PEQTypeName2Type(HI_CHAR *pcName)
 {
     if(!strncmp(pcName, "HP", 2))
         return HI_UNF_PEQ_FILTER_TYPE_HP;
@@ -1050,11 +1056,15 @@ HI_U32 AUTIL_MclkFclkDiv(HI_UNF_I2S_MCLK_SEL_E enMclkSel)
 HI_VOID AUTIL_OS_GetTime(HI_U32 *t_ms)
 {
 #ifdef __KERNEL__
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    *t_ms = ktime_to_ms(ktime_get());
+#else
     struct timeval tv;
 
     do_gettimeofday(&tv);
 
     *t_ms = (tv.tv_usec/1000) + tv.tv_sec * 1000;
+#endif
 #endif
     return;
 }

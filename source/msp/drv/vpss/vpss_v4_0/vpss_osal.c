@@ -1,6 +1,10 @@
 
 #include "vpss_osal.h"
 #include <linux/wait.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#endif
 #include "vpss_info.h"
 #include "hi_drv_proc.h"
 
@@ -53,21 +57,27 @@ void VPSS_OSAL_fclose(struct file *filp)
 int VPSS_OSAL_fread(char *buf, unsigned int len, struct file *filp)
 {
     int readlen;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     mm_segment_t oldfs;
+#endif
 
     if (filp == NULL)
     {
         return -ENOENT;
     }
 
-    if (((filp->f_flags & O_ACCMODE) & (O_RDONLY | O_RDWR)) == 0)
+    if ((filp->f_flags & O_ACCMODE) == O_WRONLY)
     {
         return -EACCES;
     }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    readlen = kernel_read(filp, buf, len, &filp->f_pos);
+#else
     oldfs = get_fs();
     set_fs(KERNEL_DS);
     readlen = vfs_read(filp, buf, len, &filp->f_pos);
     set_fs(oldfs);
+#endif
 
     return readlen;
 }
@@ -75,21 +85,30 @@ int VPSS_OSAL_fread(char *buf, unsigned int len, struct file *filp)
 int VPSS_OSAL_fwrite(char *buf, int len, struct file *filp)
 {
     int writelen;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     mm_segment_t oldfs;
+#endif
+
+    if (len < 0)
+        return -EINVAL;
 
     if (filp == NULL)
     {
         return -ENOENT;
     }
 
-    if (((filp->f_flags & O_ACCMODE) & (O_WRONLY | O_RDWR)) == 0)
+    if ((filp->f_flags & O_ACCMODE) == O_RDONLY)
     {
         return -EACCES;
     }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    writelen = kernel_write(filp, buf, len, &filp->f_pos);
+#else
     oldfs = get_fs();
     set_fs(KERNEL_DS);
     writelen = vfs_write(filp, buf, len, &filp->f_pos);
     set_fs(oldfs);
+#endif
 
     return writelen;
 }
@@ -1978,7 +1997,11 @@ HI_S32 VPSS_OSAL_GetCurTime(HI_U32 *pu32Hour, HI_U32 *pu32Minute,
 {
     struct tm now;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    time64_to_tm(ktime_get_real_seconds(), 0, &now);
+#else
     time_to_tm(get_seconds(), 0, &now);
+#endif
 
     *pu32Hour = now.tm_hour;
     *pu32Minute = now.tm_min;
@@ -2178,9 +2201,13 @@ HI_U32 VPSS_OSAL_SmmuToPhyAddr(HI_U32 u32SmmuAddr)
 
 HI_U64 VPSS_OSAL_GetTimeUS(void)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return ktime_to_us(ktime_get());
+#else
     struct timeval stTime;
     do_gettimeofday(&stTime);
     return  ((stTime.tv_sec * 1000000LLU) + stTime.tv_usec);
+#endif
 }
 
 #ifdef VPSS_INTF_TIMESTAMP

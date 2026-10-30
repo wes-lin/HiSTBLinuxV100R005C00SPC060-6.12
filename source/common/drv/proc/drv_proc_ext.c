@@ -1,3 +1,4 @@
+#include "hi_drv_compat.h"
 /******************************************************************************
 
   Copyright (C), 2006-2018, Hisilicon Tech. Co., Ltd.
@@ -29,7 +30,7 @@ static DEFINE_MUTEX(s_proc_mutex_lock);
 
 static int CMPI_proc_open(struct inode *inode, struct file *file)
 {
-    DRV_PROC_ITEM_S *item = PDE_DATA(inode);
+    DRV_PROC_ITEM_S *item = HI_PDE_DATA(inode);
 
     if (item && item->read)
         return single_open(file, item->read, item);
@@ -70,16 +71,16 @@ static long CMPI_ProcCompatIoctl(struct file * pFile, unsigned int cmd, unsigned
 }
 #endif
 
-static struct file_operations CMPI_proc_ops __attribute__((unused))	 = {
-    .owner   = THIS_MODULE,
-    .open    = CMPI_proc_open,
-    .read    = seq_read,
-    .write   = CMPI_ProcWrite,
-    .llseek  = seq_lseek,
-    .release = single_release,
-    .unlocked_ioctl   = CMPI_ProcUnlockedIoctl,
+static HI_PROC_OPS CMPI_proc_ops __attribute__((unused))	 = {
+    HI_PROC_OWNER
+    .HI_PROC_OPEN    = CMPI_proc_open,
+    .HI_PROC_READ    = seq_read,
+    .HI_PROC_WRITE   = CMPI_ProcWrite,
+    .HI_PROC_LSEEK  = seq_lseek,
+    .HI_PROC_RELEASE = single_release,
+    .HI_PROC_IOCTL   = CMPI_ProcUnlockedIoctl,
 #ifdef CONFIG_COMPAT
-    .compat_ioctl = CMPI_ProcCompatIoctl,
+    .HI_PROC_COMPAT_IOCTL = CMPI_ProcCompatIoctl,
 #endif
 };
 
@@ -133,6 +134,8 @@ static HI_S32 String2Digit(unsigned char  *ptr, HI_U32 *pu32Para)
 
     return HI_SUCCESS;
 }
+
+HI_S32 CMPI_PROC_PaserCommand(char *ptr, HI_U32 *pu32Para1, HI_U32 *pu32Para2);
 
 HI_S32 CMPI_PROC_PaserCommand(char *ptr, HI_U32 *pu32Para1, HI_U32 *pu32Para2)
 {

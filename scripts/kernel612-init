@@ -1,0 +1,89 @@
+#!/bin/busybox sh
+# PID 1: boot the installed Debian system, retaining a pre-switch rescue shell.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+BB=/bin/busybox
+NEWROOT=/newroot
+ROOTDEV=/dev/mmcblk0p7
+
+$BB --install -s /bin
+
+rescue()
+{
+    echo
+    echo "Boot stopped: $*"
+    echo "Rescue shell; eMMC root, if mounted, is at $NEWROOT."
+    echo "Exit the shell to open another rescue shell."
+    while :; do
+        $BB setsid $BB cttyhack /bin/sh
+        $BB sleep 1
+    done
+}
+
+$BB mount -t proc proc /proc || rescue 'cannot mount /proc'
+$BB mount -t sysfs sysfs /sys || rescue 'cannot mount /sys'
+$BB mount -t devtmpfs devtmpfs /dev || rescue 'cannot mount /dev'
+$BB mkdir -p /dev/pts /run /tmp "$NEWROOT"
+$BB mount -t devpts devpts /dev/pts
+$BB mount -t tmpfs -o mode=0755 tmpfs /run || rescue 'cannot mount /run'
+$BB mount -t tmpfs -o mode=1777 tmpfs /tmp
+
+echo
+echo 'Hi3798MV200 Linux 6.12 - Debian eMMC boot'
+$BB uname -a
+$BB cat /proc/cmdline
+echo 'Type rescue and Enter within 1 second to stay in initramfs.'
+choice=
+read -r -t 1 choice < /dev/console
+[ "$choice" != rescue ] || rescue 'requested from serial console'
+
+# MMC probes asynchronously. Do not depend on Debian udev for this device.
+i=0
+while [ ! -b "$ROOTDEV" ]; do
+    [ "$i" -lt 15 ] || rescue "$ROOTDEV did not appear within 15 seconds"
+    $BB sleep 1
+    i=$((i + 1))
+done
+
+# Start read-only; Debian's normal boot handles remounting according to fstab.
+# Journal recovery is allowed here, unlike the earlier ro,noload inspection.
+$BB mount -t ext4 -o ro "$ROOTDEV" "$NEWROOT" || rescue 'cannot mount root filesystem'
+
+# Resolve absolute init symlinks inside Debian, not inside the initramfs.
+# This also checks that its shell and ELF interpreter run on this kernel.
+$BB chroot "$NEWROOT" /bin/sh -c 'test -x /sbin/init' ||
+    rescue 'Debian shell/loader or /sbin/init is unavailable'
+
+# The physical MMZ/display modules were validated on this board. Bring them up
+# before systemd to replace firmware's stale framebuffer as soon as root mounts.
+# The systemd service remains as a retry path if an early module fails.
+MODULEDIR="$NEWROOT/lib/modules/$($BB uname -r)/kernel/drivers/histb612"
+if [ -f "$MODULEDIR/hi_fb.ko" ]; then
+    for module in hi_media hi_mmz hi_common hi_pdm hi_pq hi_hdmi hi_vou hi_tde hi_fb; do
+        echo "Early display: $module"
+        if ! $BB insmod "$MODULEDIR/$module.ko"; then
+            echo "Early display: $module failed; Debian service will retry"
+            break
+        fi
+    done
+fi
+for dir in dev proc sys run; do
+    [ -d "$NEWROOT/$dir" ] || rescue "root filesystem lacks /$dir"
+done
+
+# Mount moves retain /dev/pts as a submount and preserve the mounted instances.
+moved=
+for dir in proc sys run dev; do
+    if ! $BB mount --move "/$dir" "$NEWROOT/$dir"; then
+        # Restore earlier moves so the rescue environment remains usable.
+        for previous in $moved; do
+            $BB mount --move "$NEWROOT/$previous" "/$previous"
+        done
+        rescue "cannot move /$dir into Debian"
+    fi
+    moved="$dir $moved"
+done
+
+echo 'Starting Debian /sbin/init ...'
+# switch_root must replace PID 1. Once it begins deleting initramfs, recovery
+# requires reboot; the rescue shell above covers failures before this point.
+exec $BB switch_root -c /dev/console "$NEWROOT" /sbin/init

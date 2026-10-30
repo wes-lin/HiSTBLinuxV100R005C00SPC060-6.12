@@ -185,6 +185,10 @@ HI_S32 VDP_DRV_ModInit(HI_VOID)
     if (HI_SUCCESS != DRV_DISP_Init2())
     {
         HI_FATAL_DISP("DRV_DISP_Init2 failed.\n");
+#ifdef HI_MEDIA_COLD_BOOT
+        WIN_ModExit();
+        DISP_ModExit();
+#endif
         return HI_FAILURE;
     }
 

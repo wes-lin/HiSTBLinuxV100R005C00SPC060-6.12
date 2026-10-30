@@ -36,6 +36,7 @@ extern HI_S32 HI_DRV_AO_Track_GetDefaultOpenAttr(HI_UNF_SND_TRACK_TYPE_E enTrack
 extern HI_S32 HI_DRV_AO_Track_Destroy(HI_HANDLE hSndTrack);
 extern HI_S32 HI_DRV_AO_Track_Flush(HI_HANDLE hSndTrack);
 extern HI_S32 HI_DRV_AO_Track_Start(HI_HANDLE hSndTrack);
+extern HI_S32 HI_DRV_AO_Track_Pause(HI_HANDLE hSndTrack);
 extern HI_S32 HI_DRV_AO_Track_Stop(HI_HANDLE hSndTrack);
 extern HI_S32 HI_DRV_AO_Track_GetDelayMs(HI_HANDLE hSndTrack, HI_U32* pDelayMs);
 extern HI_S32 HI_DRV_AO_Track_SendData(HI_HANDLE hSndTrack, AO_FRAMEINFO_S* pstAOFrame);

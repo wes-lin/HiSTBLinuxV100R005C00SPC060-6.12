@@ -13,6 +13,9 @@
 ******************************************************************************/
 #include <linux/dma-mapping.h>
 #include <linux/sched.h>
+#include <linux/sched/clock.h>
+#include <linux/timekeeping.h>
+#include <linux/version.h>
 #include <linux/list.h>
 #include <linux/ctype.h>
 #include <linux/slab.h>
@@ -45,7 +48,11 @@ typedef struct
 
 typedef struct
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    u64 start_ns;
+#else
     struct timeval tv;
+#endif
     HI_U32 time;
 }STAT_ISR_TIME_S;
 
@@ -82,6 +89,8 @@ static HI_U64 DIV64(HI_U64 Dividend, HI_U64 Divisor)
 
     return Dividend;
 }
+
+HI_S32 CMPI_STAT_Ioctl(struct inode *inode, struct file *file, HI_U32 cmd, HI_VOID * arg);
 
 HI_S32 CMPI_STAT_Ioctl(struct inode *inode, struct file *file, HI_U32 cmd, HI_VOID * arg)
 {
@@ -355,6 +364,8 @@ static HI_VOID reset_evt_statistics_nolock(HI_VOID)
 /*
  * start new scenes statistics, reset first.
  */
+HI_S32 low_delay_start_statistics(HI_LD_Scenes_E scenes_id, HI_HANDLE filter);
+
 HI_S32 low_delay_start_statistics(HI_LD_Scenes_E scenes_id, HI_HANDLE filter)
 {
     HI_U32 index;
@@ -397,6 +408,8 @@ HI_S32 low_delay_start_statistics(HI_LD_Scenes_E scenes_id, HI_HANDLE filter)
 /*
  * stop current scenes statistics.
   */
+HI_VOID low_delay_stop_statistics(HI_VOID);
+
 HI_VOID low_delay_stop_statistics(HI_VOID)
 {
     mutex_lock(&(g_active_evt_head.mutex));
@@ -602,6 +615,8 @@ out:
 /*
  * add new event into low delay framework
  */
+HI_VOID low_delay_notify_event(HI_LD_Event_S * evt);
+
 HI_VOID low_delay_notify_event(HI_LD_Event_S * evt)
 {
     unsigned long flags;
@@ -776,7 +791,11 @@ HI_VOID HI_DRV_STAT_IsrBegin(STAT_ISR_E isr)
         return ;
 
     if(isr < STAT_ISR_BUTT)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        g_IsrTime[isr].start_ns = ktime_get_ns();
+#else
         do_gettimeofday(&(g_IsrTime[isr].tv));
+#endif
 }
 
 HI_VOID HI_DRV_STAT_IsrEnd(STAT_ISR_E isr)
@@ -786,6 +805,9 @@ HI_VOID HI_DRV_STAT_IsrEnd(STAT_ISR_E isr)
 
     if(isr < STAT_ISR_BUTT)
     {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        HI_U32 time = div_u64(ktime_get_ns() - g_IsrTime[isr].start_ns, 1000);
+#else
         struct timeval tv, tv2;
         HI_U32 time = 0;
 
@@ -802,6 +824,7 @@ HI_VOID HI_DRV_STAT_IsrEnd(STAT_ISR_E isr)
             time = tv2.tv_usec - tv.tv_usec;
         }
 
+#endif
         if(time > g_IsrTime[isr].time)
             g_IsrTime[isr].time = time;
     }

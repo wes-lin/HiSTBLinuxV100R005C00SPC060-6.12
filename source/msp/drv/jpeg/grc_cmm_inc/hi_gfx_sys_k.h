@@ -226,9 +226,24 @@ extern "C" {
 ** 时间函数封装
 **==============================================================================================**/
 #ifndef HI_BUILD_IN_BOOT
+#if defined(__KERNEL__)
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/timekeeping.h>
+#include <linux/math64.h>
+#define HI_GFX_TINIT() do { } while (0)
+#define HI_GFX_TSTART(value) do { (value) = div_u64(ktime_get_ns(), 1000000); } while (0)
+#define HI_GFX_TEND(value) HI_GFX_TSTART(value)
+#else
 #define HI_GFX_TINIT()    struct timeval tv_cur
 #define HI_GFX_TSTART(StartTimes)  do_gettimeofday(&tv_cur); StartTimes = tv_cur.tv_sec * 1000 + tv_cur.tv_usec / 1000
 #define HI_GFX_TEND(EndTimes)      do_gettimeofday(&tv_cur); EndTimes   = tv_cur.tv_sec * 1000 + tv_cur.tv_usec / 1000
+#endif
+#else
+#define HI_GFX_TINIT()    struct timeval tv_cur
+#define HI_GFX_TSTART(StartTimes)  do_gettimeofday(&tv_cur); StartTimes = tv_cur.tv_sec * 1000 + tv_cur.tv_usec / 1000
+#define HI_GFX_TEND(EndTimes)      do_gettimeofday(&tv_cur); EndTimes   = tv_cur.tv_sec * 1000 + tv_cur.tv_usec / 1000
+#endif
 #endif
 
 #ifdef __cplusplus

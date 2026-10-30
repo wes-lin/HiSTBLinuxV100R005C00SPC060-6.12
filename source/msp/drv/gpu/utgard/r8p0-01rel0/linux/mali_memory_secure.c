@@ -114,6 +114,13 @@ int mali_mem_secure_cpu_map(mali_mem_backend *mem_bkend, struct vm_area_struct *
 
 	MALI_DEBUG_ASSERT(mem_bkend->type == MALI_MEM_SECURE);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	for_each_sg(secure_mem->sgt->sgl, sg, secure_mem->sgt->orig_nents, i) {
+		phys_addr_t phys = sg_phys(sg);
+		u32 size = sg->length, j;
+		if (!IS_ALIGNED(phys, PAGE_SIZE) || !IS_ALIGNED(size, PAGE_SIZE) ||
+		    size > vma->vm_end - addr) return -EINVAL;
+#else
 	for_each_sg(secure_mem->sgt->sgl, sg, secure_mem->sgt->nents, i) {
 		phys_addr_t phys;
 		dma_addr_t dev_addr;
@@ -125,10 +132,11 @@ int mali_mem_secure_cpu_map(mali_mem_backend *mem_bkend, struct vm_area_struct *
 		phys = page_to_phys(pfn_to_page(dma_to_pfn(&mali_platform_device->dev, dev_addr)));
 #endif
 		size = sg_dma_len(sg);
+#endif
 		MALI_DEBUG_ASSERT(0 == size % _MALI_OSK_MALI_PAGE_SIZE);
 
 		for (j = 0; j < size / _MALI_OSK_MALI_PAGE_SIZE; j++) {
-			ret = vm_insert_pfn(vma, addr, PFN_DOWN(phys));
+			ret = mali_vm_insert_pfn(vma, addr, PFN_DOWN(phys));
 
 			if (unlikely(0 != ret)) {
 				return -EFAULT;

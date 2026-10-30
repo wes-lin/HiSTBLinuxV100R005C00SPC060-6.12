@@ -68,7 +68,7 @@ EXTRA_CFLAGS += -I$(COMMON_UNF_INCLUDE)                 \
                 -I$(MSP_DIR)/drv/pq/$(VERSION)/hal/common  \
                 -I$(MSP_DIR)/drv/pq/$(VERSION)
 
-ifdef CFG_HI_SMMU_SUPPORT
+ifeq ($(CFG_HI_SMMU_SUPPORT),y)
 EXTRA_CFLAGS += -DHI_PQ_SMMU_SUPPORT
 endif
 

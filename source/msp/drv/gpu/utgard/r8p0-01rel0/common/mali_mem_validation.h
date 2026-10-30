@@ -14,6 +14,7 @@
 #include "mali_osk.h"
 
 _mali_osk_errcode_t mali_mem_validation_add_range(u32 start, u32 size);
+void mali_mem_validation_reset(void);
 _mali_osk_errcode_t mali_mem_validation_check(u32 phys_addr, u32 size);
 
 #endif /* __MALI_MEM_VALIDATION_H__ */

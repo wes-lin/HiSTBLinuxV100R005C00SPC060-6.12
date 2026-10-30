@@ -61,7 +61,7 @@ typedef struct
     HI_VOID *pParam;
     HI_U8*  pu8CmapAddr;
     HIFB_LAYER_ANTIFLICKER_LEVEL_E enAntiflickerLevel;
-    IntCallBack pfnCallBack;
+    TDE_FUNC_CB pfnCallBack;
     HIFB_ALPHA_S stAlpha;
     HIFB_COLORKEYEX_S stCKey;
     HIFB_CLIP_S stClip;

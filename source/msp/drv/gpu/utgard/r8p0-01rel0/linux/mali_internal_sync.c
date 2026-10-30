@@ -130,7 +130,7 @@ static int mali_internal_sync_fence_wake_up_wq(wait_queue_t *curr, unsigned mode
 	MALI_IGNORE(key);
 
 	wait = container_of(curr, struct mali_internal_sync_fence_waiter, work);
-	list_del_init(&wait->work.task_list);
+	list_del_init(mali_wait_list(&wait->work));
 
 	wait->callback(wait->work.private, wait);
 	return 1;
@@ -160,7 +160,11 @@ struct mali_internal_sync_timeline *mali_internal_sync_timeline_create(const str
 #else
 	sync_timeline->fence_context = fence_context_alloc(1);
 #endif
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	strscpy(sync_timeline->name, name, sizeof(sync_timeline->name));
+#else
 	strlcpy(sync_timeline->name, name, sizeof(sync_timeline->name));
+#endif
 
 	INIT_LIST_HEAD(&sync_timeline->sync_pt_list_head);
 	spin_lock_init(&sync_timeline->sync_pt_list_lock);
@@ -202,7 +206,7 @@ void mali_internal_sync_timeline_signal(struct mali_internal_sync_timeline *sync
 		if (fence_is_signaled_locked(&sync_pt->base)) {
 #endif
 			list_del_init(&sync_pt->sync_pt_list);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 9, 0)) && defined(UTGARD_HISILICON_PLUGIN) /* fix fence leak */
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 9, 0)) && (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)) && defined(UTGARD_HISILICON_PLUGIN) /* legacy refcount workaround; modern list membership owns no reference */
 			if(atomic_read(&sync_pt->base.refcount.refcount) > 0) {
 				fence_put(&sync_pt->base);
 			}
@@ -504,7 +508,7 @@ void mali_internal_sync_fence_waiter_init(struct mali_internal_sync_fence_waiter
 	MALI_DEBUG_ASSERT_POINTER(waiter);
 	MALI_DEBUG_ASSERT_POINTER(callback);
 
-	INIT_LIST_HEAD(&waiter->work.task_list);
+	INIT_LIST_HEAD(mali_wait_list(&waiter->work));
 	waiter->callback = callback;
 }
 
@@ -532,7 +536,7 @@ int mali_internal_sync_fence_wait_async(struct mali_internal_sync_fence *sync_fe
 	err = atomic_read(&sync_fence->status);
 
 	if (0 < err)
-		__add_wait_queue_tail(&sync_fence->wq, &waiter->work);
+		mali_add_wait_tail(&sync_fence->wq, &waiter->work);
 	spin_unlock_irqrestore(&sync_fence->wq.lock, flags);
 
 	if (0 > err)
@@ -567,7 +571,7 @@ int mali_internal_sync_fence_wait_async(struct mali_internal_sync_fence *sync_fe
 	err =  sync_fence->fence->ops->signaled(sync_fence->fence);
 
 	if (0 == err)
-		__add_wait_queue_tail(&sync_fence->wq, &waiter->work);
+		mali_add_wait_tail(&sync_fence->wq, &waiter->work);
 	spin_unlock_irqrestore(&sync_fence->wq.lock, flags);
 
 	return err;
@@ -584,8 +588,8 @@ int mali_internal_sync_fence_cancel_async(struct mali_internal_sync_fence *sync_
 	MALI_DEBUG_ASSERT_POINTER(waiter);
 
 	spin_lock_irqsave(&sync_fence->wq.lock, flags);
-	if (!list_empty(&waiter->work.task_list))
-		list_del_init(&waiter->work.task_list);
+	if (!list_empty(mali_wait_list(&waiter->work)))
+		list_del_init(mali_wait_list(&waiter->work));
 	else
 		ret = -ENOENT;
 	spin_unlock_irqrestore(&sync_fence->wq.lock, flags);

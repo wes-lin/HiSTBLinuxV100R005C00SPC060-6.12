@@ -1,7 +1,12 @@
+#include <linux/sched/clock.h>
+#include <linux/timekeeping.h>
 #include "adsp_osal.h"
 
 static HI_U64 OSAL_GetTimeStampUs(HI_VOID)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    return ktime_to_us(ktime_get());
+#else
     static HI_U64 u64TimeBase = 0;
     static HI_U64 u64TimeLast = 0;
     HI_U64 u64TimeNow;
@@ -18,6 +23,7 @@ static HI_U64 OSAL_GetTimeStampUs(HI_VOID)
     mod = do_div(u64TimeNow, 1000);
 
     return u64TimeBase + u64TimeNow;
+#endif
 }
 
 static HI_VOID* OSAL_KMALLOC(HI_U32 u32ModuleID, HI_U32 u32Size)
@@ -47,7 +53,21 @@ static HI_VOID OSAL_VFREE(HI_U32 u32ModuleID, HI_VOID* pMemAddr)
  */
 static HI_VOID* OSAL_ioremap(HI_U32 cookie, HI_U32 size)  // TODO: 物理地址phys_addr_t
 {
-#ifdef __aarch64__
+#ifdef HI_MEDIA_PHYSICAL
+    MMZ_BUFFER_S buffer = {0};
+
+    if (!size || (HI_U64)cookie + size > (1ULL << 32))
+        return HI_NULL;
+    if (pfn_valid(cookie >> PAGE_SHIFT)) {
+        /* Reuse the established WB/coherent mapping; never create an alias. */
+        buffer.u32StartPhyAddr = cookie;
+        buffer.u32Size = size;
+        if (HI_DRV_MMZ_GetVirtByPhy(&buffer) != HI_SUCCESS)
+            return HI_NULL;
+        return buffer.pu8StartVirAddr;
+    }
+    return (HI_VOID *)ioremap(cookie, size);
+#elif defined(__aarch64__)
     return (HI_VOID*)ioremap_wc(cookie, size);
 #else
     return (HI_VOID*)ioremap_nocache(cookie, size);
@@ -61,6 +81,15 @@ static HI_VOID* OSAL_ioremap(HI_U32 cookie, HI_U32 size)  // TODO: 物理地址phys_
  */
 static HI_VOID OSAL_iounmap(HI_VOID* addr)
 {
+#ifdef HI_MEDIA_PHYSICAL
+    MMZ_BUFFER_S buffer = {0};
+
+    if (!addr)
+        return;
+    buffer.pu8StartVirAddr = addr;
+    if (HI_DRV_MMZ_GetPhyByVirt(&buffer) == HI_SUCCESS)
+        return;
+#endif
     iounmap(addr);
 }
 
@@ -113,7 +142,7 @@ static HI_VOID OSAL_DestoryTask(HI_VOID* pTask)
 static HI_S32 OSAL_CreateTask(HI_VOID** ppTask, const HI_PCHAR pTaskName, HI_S32 (*threadfn)(HI_VOID *data))
 {
     struct task_struct* pKthread;
-    pKthread = kthread_run(threadfn, HI_NULL, pTaskName);
+    pKthread = kthread_run(threadfn, HI_NULL, "%s", pTaskName);
     if (IS_ERR(pKthread))
     {
         return HI_FAILURE;
@@ -131,11 +160,30 @@ static HI_BOOL OSAL_TaskShouldStop(HI_VOID)
 
 static struct timer_list g_adsp_timer[TIMER_ID_BUTT];
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static void (*g_adsp_timer_func[TIMER_ID_BUTT])(unsigned long);
+
+static void adsp_timer_callback(struct timer_list *timer)
+{
+    unsigned int id = timer - g_adsp_timer;
+
+    if (id < TIMER_ID_BUTT && g_adsp_timer_func[id])
+        g_adsp_timer_func[id](0);
+}
+#endif
+
 /* add timer */
 static HI_VOID OSAL_AddTimer(OSAL_TIMER_ID_E Id, HI_VOID* pTimerFun, HI_U32 u32Ms)
 {
+    if ((unsigned int)Id >= TIMER_ID_BUTT || !pTimerFun)
+        return;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    g_adsp_timer_func[Id] = pTimerFun;
+    timer_setup(&g_adsp_timer[Id], adsp_timer_callback, 0);
+#else
     init_timer(&g_adsp_timer[Id]);
     g_adsp_timer[Id].function = (HI_VOID*)pTimerFun;
+#endif
     g_adsp_timer[Id].expires  = (jiffies + msecs_to_jiffies(u32Ms));
     add_timer(&g_adsp_timer[Id]);
 }
@@ -143,19 +191,32 @@ static HI_VOID OSAL_AddTimer(OSAL_TIMER_ID_E Id, HI_VOID* pTimerFun, HI_U32 u32M
 /* modify timer */
 static HI_VOID OSAL_ModTimer(OSAL_TIMER_ID_E Id, HI_U32 u32Ms)
 {
+    if ((unsigned int)Id >= TIMER_ID_BUTT)
+        return;
+
     mod_timer(&g_adsp_timer[Id], jiffies + msecs_to_jiffies(u32Ms));
 }
 
 /* delete timer */
 static HI_VOID OSAL_DelTimer(OSAL_TIMER_ID_E Id)
 {
+    if ((unsigned int)Id >= TIMER_ID_BUTT)
+        return;
+
     del_timer(&g_adsp_timer[Id]);
 }
 
 /* delete timer & sync */
 static HI_VOID OSAL_DelTimerSync(OSAL_TIMER_ID_E Id)
 {
+    if ((unsigned int)Id >= TIMER_ID_BUTT)
+        return;
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    timer_shutdown_sync(&g_adsp_timer[Id]);
+#else
     del_timer_sync(&g_adsp_timer[Id]);
+#endif
 }
 
 static spinlock_t g_OsalSpinLock[SPIN_LOCK_ID_BUTT];
@@ -181,26 +242,51 @@ static HI_VOID OSAL_SpinUnLock(OSAL_SPIN_LOCK_ID_E Id)
 /* print function */
 static HI_VOID OSAL_AdspFatalPrint(const char* fmt, ...)
 {
-    HI_FATAL_ADSP(fmt);
+    va_list args;
+    struct va_format message = { .fmt = fmt, .va = &args };
+
+    va_start(args, fmt);
+    HI_FATAL_ADSP("%pV", &message);
+    va_end(args);
 }
 
 static HI_VOID OSAL_AdspErrPrint(const char* fmt, ...)
 {
-    HI_ERR_ADSP(fmt);
+    va_list args;
+    struct va_format message = { .fmt = fmt, .va = &args };
+
+    va_start(args, fmt);
+    HI_ERR_ADSP("%pV", &message);
+    va_end(args);
 }
 
 static HI_VOID OSAL_AdspWarnPrint(const char* fmt, ...)
 {
-    HI_WARN_ADSP(fmt);
+    va_list args;
+    struct va_format message = { .fmt = fmt, .va = &args };
+
+    va_start(args, fmt);
+    HI_WARN_ADSP("%pV", &message);
+    va_end(args);
 }
 
 static HI_VOID OSAL_AdspInfoPrint(const char* fmt, ...)
 {
-    HI_INFO_ADSP(fmt);
+    va_list args;
+    struct va_format message = { .fmt = fmt, .va = &args };
+
+    va_start(args, fmt);
+    HI_INFO_ADSP("%pV", &message);
+    va_end(args);
 }
 
 HI_VOID ASDP_OSAL_InterfaceInit(ADSP_OSAL_FUNC_S* pstOsalFunc)
 {
+#if defined(CONFIG_ARM64) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    BUILD_BUG_ON(offsetof(ADSP_OSAL_FUNC_S, pfun_OSAL_adsp_add_timer) != 168);
+    BUILD_BUG_ON(offsetof(ADSP_OSAL_FUNC_S, pfun_OSAL_adsp_mod_timer) != 176);
+    BUILD_BUG_ON(offsetof(ADSP_OSAL_FUNC_S, pfun_OSAL_adsp_del_timer_sync) != 192);
+#endif
     pstOsalFunc->pfun_OSAL_adsp_fatal_print     = OSAL_AdspFatalPrint;
     pstOsalFunc->pfun_OSAL_adsp_err_print       = OSAL_AdspErrPrint;
     pstOsalFunc->pfun_OSAL_adsp_warn_print      = OSAL_AdspWarnPrint;

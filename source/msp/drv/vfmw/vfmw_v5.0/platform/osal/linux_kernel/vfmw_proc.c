@@ -1,3 +1,4 @@
+#include "hi_drv_compat.h"
 #include "vfmw_proc.h"
 #include "scd_drv.h"
 #include "fsp.h"
@@ -53,14 +54,14 @@ struct proc_dir_entry *g_pVfmwProc = NULL;
 SINT32 vfmw_proc_open(struct inode *inode, struct file *file);
 ssize_t vfmw_proc_write(struct file *file, const char __user *buf, size_t count, loff_t *ppos);
 
-static const struct file_operations vfmw_proc_fops =
+static const HI_PROC_OPS vfmw_proc_fops =
 {
-    .owner   = THIS_MODULE,
-    .open    = vfmw_proc_open,
-    .read    = seq_read,
-    .write   = vfmw_proc_write,
-    .llseek  = seq_lseek,
-    .release = single_release,
+    HI_PROC_OWNER
+    .HI_PROC_OPEN    = vfmw_proc_open,
+    .HI_PROC_READ    = seq_read,
+    .HI_PROC_WRITE   = vfmw_proc_write,
+    .HI_PROC_LSEEK  = seq_lseek,
+    .HI_PROC_RELEASE = single_release,
 };
 
 
@@ -1102,7 +1103,7 @@ SINT32 vfmw_proc_open(struct inode *inode, struct file *file)
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 10, 0)
     proc = PDE(inode)->data;
 #else
-    proc = PDE_DATA(inode);
+    proc = HI_PDE_DATA(inode);
 #endif
 
     if (NULL == proc)

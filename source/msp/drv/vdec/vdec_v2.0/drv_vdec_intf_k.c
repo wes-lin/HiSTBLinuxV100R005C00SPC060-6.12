@@ -21,6 +21,7 @@
 #include <linux/fs.h>
 #include <linux/delay.h>
 #include <linux/sched.h>
+#include <linux/sched/clock.h>
 #include <linux/kthread.h>
 #include <linux/vmalloc.h>
 #include <linux/interrupt.h>
@@ -434,7 +435,11 @@ static HI_VOID VDEC_SetVp9Enhance(HI_U8 Value)
         {
             g_pGpuFunc->pfnGPUSetMaxFreq(600000);
         }
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        pCORE_VOLT = ioremap( 0xf8a23020, 0x10000) ;
+#else
         pCORE_VOLT = ioremap_nocache( 0xf8a23020, 0x10000) ;
+#endif
         g_OrgCoreVoltVal = *(UINT32*)pCORE_VOLT;
 
         s32Ret = HI_DRV_MODULE_GetFunction(HI_ID_PM, (HI_VOID**)&g_pPmocFunc);
@@ -446,7 +451,11 @@ static HI_VOID VDEC_SetVp9Enhance(HI_U8 Value)
     }
     else
     {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        pCORE_VOLT = ioremap( 0xf8a23020, 0x10000) ;
+#else
         pCORE_VOLT = ioremap_nocache( 0xf8a23020, 0x10000) ;
+#endif
         *(UINT32*)pCORE_VOLT = g_OrgCoreVoltVal;
         s32Ret = HI_DRV_MODULE_GetFunction(HI_ID_GPU, (HI_VOID**)&g_pGpuFunc);
         if ((s32Ret == HI_SUCCESS) && (g_pGpuFunc != HI_NULL))
@@ -5606,6 +5615,58 @@ static HI_S32 VDEC_Chan_GetVpssAttr(HI_HANDLE hVpss, HI_HANDLE hPort, HI_DRV_VPS
 
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static HI_S32 VDEC_DRV_ION_Mmap(VDEC_ION_BUF_S *pIonBuf)
+{
+    struct dma_buf *buf;
+    int ret;
+
+    if (!pIonBuf || pIonBuf->pu8DmaBuf || !pIonBuf->u32MapSize)
+        return HI_FAILURE;
+    buf = dma_buf_get(pIonBuf->BufFd);
+    if (IS_ERR(buf))
+        return HI_FAILURE;
+    if (pIonBuf->u32Offset > buf->size ||
+        pIonBuf->u32MapSize > buf->size - pIonBuf->u32Offset) {
+        dma_buf_put(buf);
+        return HI_FAILURE;
+    }
+    ret = dma_buf_begin_cpu_access(buf, DMA_BIDIRECTIONAL);
+    if (ret)
+        goto put;
+    ret = dma_buf_vmap_unlocked(buf, &pIonBuf->map);
+    if (ret)
+        goto end;
+    if (pIonBuf->map.is_iomem || iosys_map_is_null(&pIonBuf->map)) {
+        dma_buf_vunmap_unlocked(buf, &pIonBuf->map);
+        iosys_map_clear(&pIonBuf->map);
+        goto end;
+    }
+    pIonBuf->pu8DmaBuf = (HI_U8 *)buf;
+    pIonBuf->pu8StartVirAddr = pIonBuf->map.vaddr;
+    return HI_SUCCESS;
+end:
+    dma_buf_end_cpu_access(buf, DMA_BIDIRECTIONAL);
+put:
+    dma_buf_put(buf);
+    return HI_FAILURE;
+}
+
+static HI_VOID VDEC_DRV_ION_Unmap(VDEC_ION_BUF_S *pIonBuf)
+{
+    struct dma_buf *buf;
+
+    if (!pIonBuf || !pIonBuf->pu8DmaBuf)
+        return;
+    buf = (struct dma_buf *)pIonBuf->pu8DmaBuf;
+    dma_buf_vunmap_unlocked(buf, &pIonBuf->map);
+    dma_buf_end_cpu_access(buf, DMA_BIDIRECTIONAL);
+    dma_buf_put(buf);
+    iosys_map_clear(&pIonBuf->map);
+    pIonBuf->pu8DmaBuf = HI_NULL;
+    pIonBuf->pu8StartVirAddr = HI_NULL;
+}
+#else
 static HI_S32 VDEC_DRV_ION_Mmap(VDEC_ION_BUF_S* pIonBuf)
 {
     HI_U8* pu8VirAddr = HI_NULL;
@@ -5685,15 +5746,18 @@ static HI_VOID VDEC_DRV_ION_Unmap(VDEC_ION_BUF_S* pIonBuf)
     return ;
 }
 
+#endif
+
 static HI_S32 VDEC_Chan_SetExtBuffer(HI_HANDLE hVpss, VDEC_BUFFER_ATTR_PRI_S* pstBufferAttr)
 {
-    HI_S32 i;
+    HI_U32 i;
     BUFMNG_VPSS_NODE_S* pstBufNode;
     VDEC_VPSSCHANNEL_S* pstVpssChan = HI_NULL;
     BUFMNG_VPSS_INST_S* pstBufVpssInst;
     BUFMNG_VPSS_NODE_S* pstTarget;
     struct list_head* pos, *n;
     HI_S32 s32Ret = HI_SUCCESS;
+    LIST_HEAD(staged_buffers);
     VDEC_ION_BUF_S stVdecMetaPriv = {0};
 #ifdef VFMW_VPSS_BYPASS_EN
     HI_DRV_VPSS_PORT_CFG_S stVpssPortCfg;
@@ -5789,14 +5853,9 @@ static HI_S32 VDEC_Chan_SetExtBuffer(HI_HANDLE hVpss, VDEC_BUFFER_ATTR_PRI_S* ps
 
             if (HI_NULL == pstBufNode)
             {
-                list_for_each_safe(pos, n, &(pstBufVpssInst->stVpssBufUnAvailableList))
-                {
-                    pstTarget = list_entry(pos, BUFMNG_VPSS_NODE_S, node);
-                    list_del_init(pos);
-                    HI_VFREE_BUFMNG(pstTarget);
-                }
                 HI_ERR_VDEC("BUFMNG_VPSS_Init No memory.\n");
-                return HI_ERR_BM_NO_MEMORY;
+                s32Ret = HI_ERR_BM_NO_MEMORY;
+                goto rollback;
             }
 
 #if 1
@@ -5804,22 +5863,33 @@ static HI_S32 VDEC_Chan_SetExtBuffer(HI_HANDLE hVpss, VDEC_BUFFER_ATTR_PRI_S* ps
 
             if (pstBufferAttr->u32PhyAddr_meta[i] != 0xffffffff  &&  pstBufferAttr->u32PhyAddr_meta[i] != 0)
             {
-                HI_S32 s32Ret = HI_FAILURE;
-
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+                if (pstBufferAttr->u32MetaBufSize < sizeof(HI_DRV_VIDEO_FRAME_S)) {
+                    HI_VFREE_BUFMNG(pstBufNode);
+                    s32Ret = HI_FAILURE;
+                    goto rollback;
+                }
+#endif
                 stVdecMetaPriv.BufFd = pstBufferAttr->s32MetadataBufFd[i];
                 stVdecMetaPriv.u32Offset = pstBufferAttr->u32PrivOffset_meta;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+                stVdecMetaPriv.u32MapSize = pstBufferAttr->u32MetaBufSize;
+#endif
 
                 s32Ret = VDEC_DRV_ION_Mmap(&stVdecMetaPriv);
                 if (s32Ret != HI_SUCCESS)
                 {
                     HI_ERR_VDEC("VDEC_DRV_ION_Mmap fd = 0x%x, phyaddr = 0x%x,failed!\n", pstBufferAttr->s32MetadataBufFd[i], pstBufferAttr->u32PhyAddr_meta[i]);
+                    HI_VFREE_BUFMNG(pstBufNode);
+                    goto rollback;
                 }
             }
 #endif
             pstBufNode->VDECBuf_frm.u32StartPhyAddr = pstBufferAttr->u32PhyAddr[i];
             pstBufNode->VDECBuf_frm.pu8StartVirAddr = (HI_U8*)(HI_SIZE_T)pstBufferAttr->u64UsrVirAddr[i];
             pstBufNode->VDECBuf_meta.u32StartPhyAddr = pstBufferAttr->u32PhyAddr_meta[i];
-            pstBufNode->VDECBuf_meta.pu8StartVirAddr = stVdecMetaPriv.pu8StartVirAddr + stVdecMetaPriv.u32Offset;
+            pstBufNode->VDECBuf_meta.pu8StartVirAddr = stVdecMetaPriv.pu8StartVirAddr ?
+                stVdecMetaPriv.pu8StartVirAddr + stVdecMetaPriv.u32Offset : HI_NULL;
             pstBufNode->VDECBuf_frm.u32Size         = pstBufferAttr->u32BufSize;
             pstBufNode->VDECBuf_meta.u32Size         = pstBufferAttr->u32MetaBufSize;
             pstBufNode->enFrameBufferState       = HI_DRV_VDEC_BUF_STATE_IN_VDEC_EMPTY;
@@ -5827,15 +5897,25 @@ static HI_S32 VDEC_Chan_SetExtBuffer(HI_HANDLE hVpss, VDEC_BUFFER_ATTR_PRI_S* ps
 
             memcpy(&pstBufNode->VDECBuf_meta_priv, &stVdecMetaPriv, sizeof(VDEC_ION_BUF_S));
 
-            BUFMNG_SpinLockIRQ(&pstBufVpssInst->stUnAvailableListLock);
             pstBufNode->bBufUsed = HI_FALSE;
-            pstBufVpssInst->u32BufNum ++;
-            list_add_tail(&(pstBufNode->node), &(pstBufVpssInst->stVpssBufAvailableList));
-            BUFMNG_SpinUnLockIRQ(&pstBufVpssInst->stUnAvailableListLock);
+            list_add_tail(&pstBufNode->node, &staged_buffers);
         }
+        BUFMNG_SpinLockIRQ(&pstBufVpssInst->stUnAvailableListLock);
+        list_splice_tail_init(&staged_buffers, &pstBufVpssInst->stVpssBufAvailableList);
+        pstBufVpssInst->u32BufNum += i;
+        BUFMNG_SpinUnLockIRQ(&pstBufVpssInst->stUnAvailableListLock);
     }
 
     return HI_SUCCESS;
+rollback:
+    list_for_each_safe(pos, n, &staged_buffers) {
+        pstTarget = list_entry(pos, BUFMNG_VPSS_NODE_S, node);
+        list_del_init(pos);
+        if (pstTarget->VDECBuf_meta_priv.pu8DmaBuf)
+            VDEC_DRV_ION_Unmap(&pstTarget->VDECBuf_meta_priv);
+        HI_VFREE_BUFMNG(pstTarget);
+    }
+    return s32Ret;
 }
 static HI_S32 VDEC_Chan_SetFrameBufferMode(HI_HANDLE hVpss, VDEC_FRAMEBUFFER_MODE_E enFrameBufferMode)
 {
@@ -11669,7 +11749,11 @@ HI_S32 HI_DRV_VDEC_ChanStop(HI_HANDLE hHandle)
 
 
     //wake up wait queue
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    if (pstChan->WaitQueue.head.next != HI_NULL)
+#else
     if(pstChan->WaitQueue.task_list.next != HI_NULL)
+#endif
     {
         pstChan->bWakeUp = HI_TRUE;
         VDEC_GiveEvent(pstChan->WaitQueue);
@@ -15717,7 +15801,11 @@ static HI_VOID VDEC_UnRegChanProc(HI_S32 s32Num)
     return;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static HI_VOID VDEC_TimerFunc(struct timer_list *timer)
+#else
 static HI_VOID VDEC_TimerFunc(HI_LENGTH_T value)
+#endif
 {
     HI_HANDLE hHandle;
     HI_S32 s32Ret;
@@ -16183,12 +16271,18 @@ static HI_VOID AllocPmvMem(VDEC_CHANNEL_S* pstChan,
             else
         #endif
             {
+#ifdef HI_MEDIA_PHYSICAL
+                s32Ret = HI_DRV_VDEC_AllocPmv(pstMemBuffer->u32Size, pstMemBuffer);
+#else
                 s32Ret = HI_DRV_VDEC_AllocMem("VFMW_PMV_BUF", NULL, pstMemBuffer->u32Size, 0, pstMemBuffer, pstChan->bTvp, HI_FALSE);
 
                 if (HI_SUCCESS == s32Ret)
                 {
                     s32Ret = HI_DRV_VDEC_MapCache(pstMemBuffer);
+                    if (s32Ret != HI_SUCCESS)
+                        HI_DRV_VDEC_ReleaseMem(pstMemBuffer, HI_FALSE, HI_FALSE);
                 }
+#endif
             }
 
             if (HI_SUCCESS != s32Ret)
@@ -16710,7 +16804,11 @@ static HI_S32 VDEC_OpenDev(HI_VOID)
     VDEC_OPERATION_S stOpt;
 
     /* Init global parameter */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    timer_setup(&s_stVdecDrv.stTimer, VDEC_TimerFunc, 0);
+#else
     init_timer(&s_stVdecDrv.stTimer);
+#endif
 
     for (i = 0; i < HI_VDEC_MAX_INSTANCE_NEW; i++)
     {
@@ -16797,6 +16895,11 @@ static HI_S32 VDEC_CloseDev(HI_VOID)
         return HI_SUCCESS;
     }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    /* Stop periodic channel access before releasing any channel storage. */
+    timer_shutdown_sync(&s_stVdecDrv.stTimer);
+#endif
+
     /* Free all channels */
     for (i = 0; i < HI_VDEC_MAX_INSTANCE_NEW; i++)
     {
@@ -16810,7 +16913,9 @@ static HI_S32 VDEC_CloseDev(HI_VOID)
     s_stVdecDrv.bReady = HI_FALSE;
 
     /* Delete timer */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
     del_timer(&s_stVdecDrv.stTimer);
+#endif
 
     /* Vfmw exit */
 #ifdef HI_TEE_SUPPORT

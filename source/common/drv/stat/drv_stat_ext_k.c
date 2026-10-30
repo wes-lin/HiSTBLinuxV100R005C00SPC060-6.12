@@ -1,6 +1,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/sched.h>
+#include <linux/sched/clock.h>
 #include "hi_type.h"
 #include "hi_drv_stat.h"
 #include "drv_stat_ioctl.h"

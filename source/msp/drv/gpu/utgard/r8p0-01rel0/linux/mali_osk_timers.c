@@ -20,14 +20,34 @@
 
 struct _mali_osk_timer_t_struct {
 	struct timer_list timer;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	_mali_osk_timer_callback_t callback;
+	void *data;
+#endif
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static void mali_timer_expired(struct timer_list *timer)
+{
+	_mali_osk_timer_t *tim = from_timer(tim, timer, timer);
+	if (tim->callback) tim->callback(tim->data);
+}
+#else
 typedef void (*timer_timeout_function_t)(unsigned long);
+#endif
 
 _mali_osk_timer_t *_mali_osk_timer_init(void)
 {
 	_mali_osk_timer_t *t = (_mali_osk_timer_t *)kmalloc(sizeof(_mali_osk_timer_t), GFP_KERNEL);
-	if (NULL != t) init_timer(&t->timer);
+	if (NULL != t) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		t->callback = NULL;
+		t->data = NULL;
+		timer_setup(&t->timer, mali_timer_expired, 0);
+#else
+		init_timer(&t->timer);
+#endif
+	}
 	return t;
 }
 
@@ -65,8 +85,13 @@ mali_bool _mali_osk_timer_pending(_mali_osk_timer_t *tim)
 void _mali_osk_timer_setcallback(_mali_osk_timer_t *tim, _mali_osk_timer_callback_t callback, void *data)
 {
 	MALI_DEBUG_ASSERT_POINTER(tim);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	tim->callback = callback;
+	tim->data = data;
+#else
 	tim->timer.data = (unsigned long)data;
 	tim->timer.function = (timer_timeout_function_t)callback;
+#endif
 }
 
 void _mali_osk_timer_term(_mali_osk_timer_t *tim)

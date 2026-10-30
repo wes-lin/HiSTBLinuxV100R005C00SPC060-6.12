@@ -326,8 +326,9 @@ int term_opps(struct device *dev)
         nr -= 2;
     }
 
-    if(HISI_DEBUG)
+    if (HISI_DEBUG) {
         printk("term_opps@\n");
+    }
 
 	return 0;
 }

@@ -155,7 +155,11 @@ TDE_timeval_s g_stTimeEnd;
 HI_U64 g_u64TimeDiff;
 #endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DECLARE_TASKLET_OLD(tde_tasklet, tde_tasklet_func);
+#else
 DECLARE_TASKLET(tde_tasklet, tde_tasklet_func, 0);
+#endif
 
 #ifdef CONFIG_TDE_TDE_EXPORT_FUNC
 STATIC TDE_EXPORT_FUNC_S s_TdeExportFuncs =

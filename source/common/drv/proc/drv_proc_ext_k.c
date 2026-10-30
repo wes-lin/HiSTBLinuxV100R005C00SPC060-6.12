@@ -1,3 +1,4 @@
+#include <linux/version.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/fs.h>
@@ -78,6 +79,24 @@ HI_VOID HI_DRV_PROC_EchoHelperVargs(HI_CHAR *buf, HI_U32 size, const HI_CHAR * f
 {
 #define DEFAULT_ECHO_DEVICE_HANDLE (0)
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    struct file *file;
+    struct kstat stat;
+    loff_t pos = 0;
+
+    if (!buf || !size)
+        return;
+    file = fget(DEFAULT_ECHO_DEVICE_HANDLE);
+    if (!file)
+        return;
+    if (!vfs_getattr(&file->f_path, &stat, STATX_TYPE, AT_STATX_SYNC_AS_STAT) &&
+        S_ISCHR(stat.mode) && (MAJOR(stat.rdev) == SERIAL_MAJOR ||
+        MAJOR(stat.rdev) == TTYAUX_MAJOR || MAJOR(stat.rdev) == UNIX98_PTY_SLAVE_MAJOR)) {
+        HI_OSAL_Vsnprintf(buf, size, fmt, args);
+        kernel_write(file, buf, strlen(buf), &pos);
+    }
+    fput(file);
+#else
     struct kstat stat;
     HI_S32 ret;
 
@@ -99,6 +118,12 @@ HI_VOID HI_DRV_PROC_EchoHelperVargs(HI_CHAR *buf, HI_U32 size, const HI_CHAR * f
         struct file *file = fget(DEFAULT_ECHO_DEVICE_HANDLE);
         if (file)
         {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+            loff_t pos = 0;
+            ret = kernel_write(file, buf, strlen(buf), &pos);
+            if (ret < 0)
+                HI_PRINT("write to echo device failed(%d)!\n", ret);
+#else
             mm_segment_t stOld_FS = get_fs();
             /* file pos is invalid for chrdev */
             loff_t pos = 0;
@@ -111,6 +136,7 @@ HI_VOID HI_DRV_PROC_EchoHelperVargs(HI_CHAR *buf, HI_U32 size, const HI_CHAR * f
             }
             set_fs(stOld_FS);
 
+#endif
             fput(file);
         }
     }
@@ -118,6 +144,7 @@ HI_VOID HI_DRV_PROC_EchoHelperVargs(HI_CHAR *buf, HI_U32 size, const HI_CHAR * f
     {
         HI_PRINT("Default echo device is invalid!\n");
     }
+#endif
 
 }
 EXPORT_SYMBOL(HI_DRV_PROC_EchoHelperVargs);

@@ -1,7 +1,10 @@
 #include <linux/module.h>
 #include <linux/init.h>
 #include <linux/dma-mapping.h>
+#include <linux/version.h>
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 #include <linux/bootmem.h>
+#endif
 #include <linux/err.h>
 #include <linux/slab.h>
 #include <linux/string.h>
@@ -40,19 +43,36 @@ static ssize_t modalias_show(struct device *dev, struct device_attribute *a,
 	return (len >= PAGE_SIZE) ? (PAGE_SIZE - 1) : len;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static DEVICE_ATTR_RO(modalias);
+static struct attribute *himedia_dev_attrs[] = {
+    &dev_attr_modalias.attr,
+    NULL,
+};
+ATTRIBUTE_GROUPS(himedia_dev);
+#else
 static struct device_attribute himedia_dev_attrs[] = {
 	__ATTR_RO(modalias),
 	__ATTR_NULL,
 };
 #endif
+#endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static int himedia_match(struct device *dev, const struct device_driver *drv)
+#else
 static int himedia_match(struct device *dev, struct device_driver *drv)
+#endif
 {
 	PM_BASEDEV_S *pdev = TO_PM_BASEDEV(dev);
 	return (strncmp(pdev->name, drv->name, HIMEDIA_DEVICE_NAME_MAX_LEN+8) == 0);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static int himedia_uevent(const struct device *dev, struct kobj_uevent_env *env)
+#else
 static int himedia_uevent(struct device *dev, struct kobj_uevent_env *env)
+#endif
 {
 	PM_BASEDEV_S	*pdev = TO_PM_BASEDEV(dev);
 	add_uevent_var(env, "MODALIAS=himedia:%s", pdev->name);
@@ -403,7 +423,11 @@ static struct dev_pm_ops himedia_dev_pm_ops = {
 
 struct bus_type himedia_bus_type = {
 	.name		= "himediaBus",
-	.dev_attrs	= himedia_dev_attrs,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    .dev_groups = himedia_dev_groups,
+#else
+    .dev_attrs = himedia_dev_attrs,
+#endif
 	.match		= himedia_match,
 	.uevent		= himedia_uevent,
 	.pm			= HIMEDIA_PM_OPS_PTR,

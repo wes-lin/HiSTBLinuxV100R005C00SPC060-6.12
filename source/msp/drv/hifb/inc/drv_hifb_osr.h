@@ -354,6 +354,7 @@ extern HIFB_SCROLLTEXT_INFO_S s_stTextLayer[HIFB_LAYER_ID_BUTT];
 HI_U32  DRV_HIFB_GetPixDepth(HI_U32 BitsPerPixel);
 HI_VOID DRV_HIFB_WaitVBlank(HIFB_LAYER_ID_E enLayerId);
 HI_S32  DRV_HIFB_UpStereoData(HIFB_LAYER_ID_E enLayerId, HIFB_BUFFER_S *pstSrcBuffer, HIFB_BLIT_OPT_S *pstBlitOpt);
+HI_VOID DRV_HIFB_BlitFinishNotify(HI_VOID *left, HI_VOID *right);
 HI_S32  DRV_HIFB_BlitFinishCallBack(HI_VOID *pParaml, HI_VOID *pParamr);
 HI_VOID DRV_HIFB_SetDecmpLayerInfo(HI_U32 LayerId);
 HI_VOID DRV_HIFB_Lock(spinlock_t *pLock, HI_ULONG *pLockParFlag);

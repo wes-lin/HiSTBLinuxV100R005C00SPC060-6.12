@@ -1,3 +1,4 @@
+#include <linux/version.h>
 #ifndef __DRV_HDMI_PLATFORM__
 #define __DRV_HDMI_PLATFORM__
 
@@ -68,7 +69,11 @@
 
 /** register mammap operate */
 /** CNcomment:¼Ä´æÆ÷Ó³Éä²Ù×÷ CNend */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_HDMI_REG_MAP(base, size)                  ioremap((base), (size))
+#else
 #define HI_HDMI_REG_MAP(base, size)                  ioremap_nocache((base), (size))
+#endif
 /** register unmap operate */
 /** CNcomment:¼Ä´æÆ÷ÄæÓ³Éä²Ù×÷ CNend */
 #define HI_HDMI_REG_UNMAP(base)                      iounmap((HI_VOID*)(base))
@@ -94,7 +99,11 @@
 #define HDMI_INIT_WAIT_QUEUE(x)     init_waitqueue_head(&x)
 #define HDMI_INIT_MUTEX(x)          sema_init(&x, 1)
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#define HI_HDMI_DECLARE_MUTEX(x)    DEFINE_SEMAPHORE(x, 1)
+#else
 #define HI_HDMI_DECLARE_MUTEX(x)    DEFINE_SEMAPHORE(x)
+#endif
 
 /** Structure of proc item */
 /** CNcomment:procÏà¹Øº¯Êý²Ù×÷ CNend */

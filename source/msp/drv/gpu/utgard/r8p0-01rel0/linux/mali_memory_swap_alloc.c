@@ -129,9 +129,11 @@ void mali_mem_swap_term(void)
 {
 	_mali_osk_bitmap_term(&idx_mgr);
 
-	fput(global_swap_file);
+	if (global_swap_file) fput(global_swap_file);
+	global_swap_file = NULL;
 
-	_mali_osk_wq_delete_work(mali_mem_swap_out_workq);
+	if (mali_mem_swap_out_workq) _mali_osk_wq_delete_work(mali_mem_swap_out_workq);
+	mali_mem_swap_out_workq = NULL;
 
 	MALI_DEBUG_ASSERT(list_empty(&mem_backend_swapped_pool));
 	MALI_DEBUG_ASSERT(0 == mem_backend_swapped_pool_size);
@@ -248,7 +250,11 @@ static void mali_mem_swap_swapped_bkend_pool_shrink(_mali_mem_swap_pool_shrink_t
 	}
 
 	/* Get system free pages number. */
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	system_free_size = global_zone_page_state(NR_FREE_PAGES) * PAGE_SIZE;
+#else
 	system_free_size = global_page_state(NR_FREE_PAGES) * PAGE_SIZE;
+#endif
 	last_gpu_utilization = _mali_ukk_utilization_gp_pp();
 
 	if ((last_gpu_utilization < gpu_utilization_threshold_value)
@@ -576,7 +582,11 @@ int mali_mem_swap_alloc_pages(mali_mem_swap *swap_mem, u32 size, u32 *bkend_idx)
 		list_add_tail(&m_page->list, &swap_mem->pages);
 	}
 
+	#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	system_free_size = global_zone_page_state(NR_FREE_PAGES) * PAGE_SIZE;
+#else
 	system_free_size = global_page_state(NR_FREE_PAGES) * PAGE_SIZE;
+#endif
 
 	if ((system_free_size < mali_mem_swap_out_threshold_value)
 	    && (mem_backend_swapped_pool_size > (mali_mem_swap_out_threshold_value >> 2))

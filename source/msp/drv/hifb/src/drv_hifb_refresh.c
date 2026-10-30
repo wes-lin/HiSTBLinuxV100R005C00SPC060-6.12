@@ -151,7 +151,7 @@ static HI_S32 HIFB_PanDisplayForStero(struct fb_var_screeninfo *var, struct fb_i
 
      stBlitOpt.pParam = &(pstPar->stBaseInfo.u32LayerID);
      stBlitOpt.bCallBack = HI_TRUE;
-     stBlitOpt.pfnCallBack = (IntCallBack)DRV_HIFB_BlitFinishCallBack;
+     stBlitOpt.pfnCallBack = DRV_HIFB_BlitFinishNotify;
 
      Ret = DRV_HIFB_UpStereoData(pstPar->stBaseInfo.u32LayerID, &stInputDataBuf, &stBlitOpt);
      if (HI_SUCCESS != Ret)

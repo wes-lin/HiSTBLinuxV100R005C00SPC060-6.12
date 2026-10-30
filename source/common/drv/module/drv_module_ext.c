@@ -40,7 +40,11 @@ static MODULE_S*        g_pstKModuleHeader = NULL;
 
 HI_VOID *g_hKModuleMgr = HI_NULL;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+DEFINE_SEMAPHORE(g_KModuleMgrMutex, 1);
+#else
 DEFINE_SEMAPHORE(g_KModuleMgrMutex);
+#endif
 
 #define kmodule_mgr_lock(RET)                                   \
 do{                                                             \
@@ -343,6 +347,8 @@ static HI_S32 ModuleMgr_Link_DelNode(MODULE_S* pNodeHeader, MODULE_S* pstNode, H
     return HI_FAILURE;
 }
 
+HI_S32 CMPI_Module_Ioctl(struct inode *inode, struct file *file,HI_U32 cmd, HI_VOID *arg);
+
 HI_S32 CMPI_Module_Ioctl(struct inode *inode, struct file *file,HI_U32 cmd, HI_VOID *arg)
 {
     HI_S32 s32Ret = HI_FAILURE;
@@ -545,6 +551,9 @@ static struct file_operations DRV_module_Fops=
 
 #ifdef MODULE_PROC_SUPPORT
 HI_S32 ModuleProcWrite( struct file * file,  const char __user * buf,
+                     size_t count, loff_t *ppos);
+
+HI_S32 ModuleProcWrite( struct file * file,  const char __user * buf,
                      size_t count, loff_t *ppos)
 {
     return 0;
@@ -557,6 +566,8 @@ extern HI_S32 LOG_GetLevel(HI_U32 enModId, HI_U8* u8Buf, HI_U32 u32Length);
 #ifdef CMN_MMGR_SUPPORT
 HI_U32 KModule_MemMgr_GetUsedSize(HI_U32 u32ModuleID);
 #endif
+
+HI_S32 ModuleProcRead(struct seq_file *s, HI_VOID *pArg);
 
 HI_S32 ModuleProcRead(struct seq_file *s, HI_VOID *pArg)
 {
