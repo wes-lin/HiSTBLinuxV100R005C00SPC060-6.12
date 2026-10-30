@@ -24,6 +24,11 @@ make tools:
 make tools_clean:
 	Clean tools.
 
+make rtl8188fu -j8:
+	Build the optional RTL8188FU USB Wi-Fi module against the configured
+	Hi3798MV200 ARM64 4.4 kernel, in out/<soc>/<board>/obj64/optional/rtl8188fu/.
+	RTL8188FU_BUILD_DIR can select a separate output directory.
+
 make defconfig:
 	Create the default SDK config file(cfg.mak).
 	You can indicate your config file by CFILE parameter:
