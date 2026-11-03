@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract the BL31 image from a vendor HiSTB FIP (hi_kernel.bin).
 
-Usage: kernel612-extract-bl31.py <fip.bin> <out-bl31.bin>
+Usage: extract-bl31.py <fip.bin> <out-bl31.bin>
 
 The vendor ATF release used by Hi3798MV200 stores the ToC at offset 0x10
 when the header's toc_offset field is zero.  Each ToC entry is
@@ -11,7 +11,8 @@ when the header's toc_offset field is zero.  Each ToC entry is
 import struct
 import sys
 
-BL31_UUID = bytes.fromhex("6d08d447fe4c46989b952950cbbd5a00")
+# The vendor C UUID structure stores its first three fields little-endian.
+BL31_UUID = bytes.fromhex("47d4086d4cfe98469b952950cbbd5a00")
 
 
 def main():

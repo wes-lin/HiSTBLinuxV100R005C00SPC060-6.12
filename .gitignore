@@ -1,6 +1,8 @@
 # Build outputs
 out/
 build/
+!scripts/kernel612/build/
+!scripts/kernel612/build/**
 dist/
 *.log
 .qmake.stash

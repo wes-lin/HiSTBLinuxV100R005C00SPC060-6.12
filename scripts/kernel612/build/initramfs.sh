@@ -1,6 +1,6 @@
 #!/bin/bash
 #================================================================
-#  kernel612-initramfs.sh - build the Debian boot initramfs for
+#  initramfs.sh - build the Debian boot initramfs for
 #  Hi3798MV200 / Linux 6.12 (ARM64).
 #
 #  The initramfs is intentionally tiny: a statically linked
@@ -11,11 +11,11 @@
 #    out/hi3798mv200_6.12/initramfs.cpio.gz
 #
 #  Usage:
-#    ./scripts/kernel612-initramfs.sh
+#    ./scripts/kernel612/build/initramfs.sh
 #================================================================
 set -euo pipefail
 
-SDK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SDK_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 OUT_DIR="${SDK_DIR}/out/hi3798mv200_6.12"
 BB="${OUT_DIR}/initramfs-build/busybox-1_26_2/busybox"
 KERNEL_BUILD="${SDK_DIR}/source/kernel/linux-6.12.y/.build"
@@ -25,7 +25,7 @@ SPEC="${OUT_DIR}/initramfs.list"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-INIT_SOURCE="${SDK_DIR}/scripts/kernel612-init"
+INIT_SOURCE="${SDK_DIR}/scripts/kernel612/runtime/init"
 [ -f "${INIT_SOURCE}" ] || die "missing ${INIT_SOURCE}"
 [ -x "${BB}" ] || die "busybox not built: ${BB}
   build it with:
@@ -57,7 +57,7 @@ dir  /newroot 0755 0 0
 
 file /init       ${INIT_SOURCE}  0755 0 0
 file /bin/busybox ${BB}        0755 0 0
-file /bin/emmc-check ${SDK_DIR}/scripts/kernel612-emmc-check.sh 0755 0 0
+file /bin/emmc-check ${SDK_DIR}/scripts/kernel612/runtime/emmc-check.sh 0755 0 0
 
 slink /bin/sh        busybox 0777 0 0
 slink /bin/ash       busybox 0777 0 0

@@ -9,6 +9,8 @@
 
 include cfg.mak.6.12
 
+.DEFAULT_GOAL := kernel612_platform
+
 SDK_DIR := $(shell pwd)
 HI_KERNEL_DIR := $(SDK_DIR)/$(HI_KERNEL_6_12_DIR)
 HI_TOOLCHAIN_DIR := $(SDK_DIR)/tools/linux/toolchains/$(CFG_HI_KERNEL_6_12_TOOLCHAINS_NAME)
@@ -39,7 +41,7 @@ BL31_BIN ?= $(SDK_DIR)/out/hi3798mv200/hi3798mv2dmo/obj64/source/kernel/arm-trus
 # The vendor ATF tree is the old release that ships fip_create (not fiptool).
 FIPTOOL ?= $(HI_KERNEL_DIR)/../arm-trusted-firmware/tools/fip_create/fip_create
 
-.PHONY: kernel612_prepare kernel612_defconfig kernel612 kernel612_image \
+.PHONY: kernel612_platform kernel612_prepare kernel612_defconfig kernel612 kernel612_image \
         kernel612_uimage kernel612_fip kernel612_dtb kernel612_clean \
         kernel612_distclean kernel612_menuconfig kernel612_info \
         kernel612_toolchain_check
@@ -71,7 +73,18 @@ kernel612_defconfig: kernel612_prepare
 #----------------------------------------------------------------
 # Build Image + dtb (ARM64)
 #----------------------------------------------------------------
-kernel612: kernel612_prepare
+kernel612: kernel612_platform
+
+kernel612_platform: kernel612_prepare
+	bash $(SDK_DIR)/scripts/kernel612/build/platform.sh
+	python3 $(SDK_DIR)/scripts/kernel612/build/platform-package.py
+	@mkdir -p $(KERNEL_OUT)
+	cp $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi_kernel.bin $(HI_OUT_DIR)/hi_kernel.bin
+	cp $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi_kernel.bin $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/uImage $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi3798mv200-hisielec.dtb $(KERNEL_OUT)/
+	cp $(HI_OUT_DIR)/platform/bookworm/media-probe/kernel/arch/arm64/boot/Image $(KERNEL_OUT)/
+
+# Low-level kernel-only build; the default also builds matching vendor modules.
+kernel612_image: kernel612_prepare
 	$(MAKE) -C $(HI_KERNEL_DIR) ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) \
 		O=$(KERNEL_BUILD) -j$(NPROCS) Image dtbs
 	@mkdir -p $(KERNEL_OUT)
@@ -121,7 +134,10 @@ kernel612_uimage:
 # FIP: BL31 + BL33(uImage), packed with the vendor fip_create.
 # BL31 is the known-good ATF binary from the vendor 4.4 build.
 #----------------------------------------------------------------
-kernel612_fip: kernel612_uimage
+kernel612_fip: kernel612_platform
+
+# Explicit low-level wrapper, without the platform modules.
+kernel612_raw_fip: kernel612_uimage
 	@if [ ! -x $(FIPTOOL) ]; then \
 		echo "ERROR: fip_create not found: $(FIPTOOL)"; \
 		echo "       build it: make -C $(HI_KERNEL_DIR)/../arm-trusted-firmware/tools/fip_create"; \
@@ -133,12 +149,12 @@ kernel612_fip: kernel612_uimage
 	else \
 		echo "BL31 not found at $(BL31_BIN), extracting from vendor FIP"; \
 		test -f $(VENDOR_FIP) || { echo "ERROR: vendor FIP not found: $(VENDOR_FIP)"; exit 1; }; \
-		python3 $(SDK_DIR)/scripts/kernel612-extract-bl31.py \
+		python3 $(SDK_DIR)/scripts/kernel612/build/extract-bl31.py \
 			$(VENDOR_FIP) $(HI_OUT_DIR)/bl31.bin; \
 	fi
 	@rm -f $(HI_OUT_DIR)/hi_kernel.bin
 	@$(FIPTOOL) --bl31 $(HI_OUT_DIR)/bl31.bin --bl33 $(UIMAGE) $(HI_OUT_DIR)/hi_kernel.bin
-	@python3 $(SDK_DIR)/scripts/kernel612-align-fip.py $(HI_OUT_DIR)/hi_kernel.bin
+	@python3 $(SDK_DIR)/scripts/kernel612/build/align-fip.py $(HI_OUT_DIR)/hi_kernel.bin
 	@cp -v $(HI_OUT_DIR)/hi_kernel.bin $(KERNEL_OUT)/hi_kernel.bin
 	@TS=$$(date +%Y%m%d_%H%M%S); \
 		cp -f $(HI_OUT_DIR)/hi_kernel.bin $(HI_OUT_DIR)/hi_kernel_$$TS.bin; \

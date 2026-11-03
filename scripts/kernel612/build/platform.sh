@@ -1,0 +1,56 @@
+#!/bin/bash
+# Isolated kernel candidate; never installs or flashes a running device.
+set -euo pipefail
+sdk=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
+work=${HISIELEC_WORK:-"$sdk/out/hi3798mv200_6.12/platform"}
+mkdir -p "$work"
+work=$(realpath "$work")
+export HISIELEC_KERNEL_WIFI=${HISIELEC_KERNEL_WIFI:-1}
+source="$sdk/source/kernel/linux-6.12.y"
+probe="$work/bookworm/media-probe"
+kernel="$probe/kernel"
+cross="$sdk/tools/linux/toolchains/aarch64-gcc12-linux-gnu/bin/aarch64-none-linux-gnu-"
+# Suppress setlocalversion's '+' for this explicitly named development build.
+export LOCALVERSION=
+release=${HISTB_PLATFORM_RELEASE:--histb}
+dtb=hi3798mv200-media-gpu.dtb
+if [ "${HISIELEC_KERNEL_WIFI:-0}" = 1 ]; then
+    release=${HISTB_PLATFORM_RELEASE:--histb}
+    dtb=hi3798mv200-media-wifi.dtb
+fi
+mkdir -p "$probe"
+if [ ! -f "$kernel/.config" ]; then
+    cp -a "$sdk/out/hi3798mv200_6.12/media-probe/." "$probe/"
+fi
+"$source/scripts/config" --file "$kernel/.config" \
+    --set-str LOCALVERSION "$release" --disable LOCALVERSION_AUTO \
+    --set-str INITRAMFS_SOURCE "$sdk/out/hi3798mv200_6.12/initramfs.cpio.gz" \
+    --enable PM_DEVFREQ --enable DEVFREQ_GOV_SIMPLE_ONDEMAND --enable DEVFREQ_GOV_PERFORMANCE \
+    --enable INPUT_EVDEV --enable INPUT_MISC --module INPUT_UINPUT \
+    --module RC_CORE --enable RC_DECODERS --module IR_NEC_DECODER
+if [ "${HISIELEC_KERNEL_WIFI:-0}" = 1 ]; then
+    "$source/scripts/config" --file "$kernel/.config" \
+        --module USB_XHCI_HCD --module USB_XHCI_PLATFORM --module USB_XHCI_HI3798MV200
+fi
+make -C "$source" O="$kernel" ARCH=arm64 CROSS_COMPILE="$cross" olddefconfig
+make -C "$source" O="$kernel" ARCH=arm64 CROSS_COMPILE="$cross" \
+    -j"${JOBS:-4}" Image modules dtbs "hisilicon/$dtb"
+# Preserve the base Debian USB/network changes and add only the proven GPU
+# nodes. This DT also reserves 192 MiB MMZ for the 1080p prototype.
+cp "$kernel/arch/arm64/boot/dts/hisilicon/$dtb" "$probe/hi3798mv200-hisielec.dtb"
+for driver in common pdm pq hdmi vo tde hifb vfmw vpss vdec adsp aiao adec; do
+    symbols=""
+    for dependency in common pdm pq hdmi vo tde hifb vfmw vpss vdec adsp aiao adec; do
+        if [ "$dependency" != "$driver" ]; then
+            symbols="$symbols $probe/$dependency/Module.symvers"
+        fi
+    done
+    make -C "$kernel" ARCH=arm64 CROSS_COMPILE="$cross" M="$probe/$driver" \
+        HISI_LINUX_ENV=ok HISTB_MMZ_PHYSICAL=y CFG_HI_SMMU_SUPPORT=n CFG_HI_TEE_SUPPORT=n \
+        KCFLAGS='-Wno-error=missing-prototypes -Wno-error=enum-conversion -Wno-error=old-style-declaration -DHI_MEDIA_COLD_BOOT -DHI_MEDIA_PHYSICAL' \
+        KBUILD_EXTRA_SYMBOLS="$symbols" -j"${JOBS:-4}" modules
+done
+HISTB_612_KERNEL="$kernel" bash "$sdk/scripts/kernel612/build/platform-gpu.sh"
+printf 'Candidate kernel: %s\n' "$kernel"
+
+python3 "$sdk/scripts/kernel612/build/platform-firmware.py" "$work/firmware"

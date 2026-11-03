@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build an isolated physical-mode VDEC client using the existing SDK libraries.
 set -eu
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$sdk"
 out="${HISTB_VDEC_OUT:-$sdk/out/hi3798mv200_6.12/video-boardtest}"
 cc="$sdk/tools/linux/toolchains/aarch64-histbv100-linux/bin/aarch64-histbv100-linux-gcc"

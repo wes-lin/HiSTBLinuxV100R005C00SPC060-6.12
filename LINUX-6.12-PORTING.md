@@ -35,9 +35,9 @@
 git checkout 4.4-hi3798mv200       # 回看 4.4 基线
 git checkout 6.12-hi3798mv200      # 6.12 开发
 
-./scripts/kernel612-patch.sh status # 内核改动统计
-./scripts/kernel612-patch.sh gen    # 导出补丁到 patches/6.12/
-./scripts/kernel612-patch.sh apply  # 在干净 v6.12 上重放补丁
+./scripts/kernel612/build/patch.sh status # 内核改动统计
+./scripts/kernel612/build/patch.sh gen    # 导出补丁到 patches/6.12/
+./scripts/kernel612/build/patch.sh apply  # 在干净 v6.12 上重放补丁
 ```
 
 ### 1.1 需要清理的历史遗留（待处理）
@@ -52,7 +52,7 @@ git checkout 6.12-hi3798mv200      # 6.12 开发
    - `arch/arm64/boot/dts/hisilicon/Makefile`（修改：挂载 dtb）
 3. `patches/6.12/0001-arm-hisi-add-Hi3798MV200-Cortex-A53-AArch32-support.patch`
    是旧的 AArch32 方案补丁，应删除并在 ARM64 改动提交后重新执行
-   `./scripts/kernel612-patch.sh gen` 导出。
+   `./scripts/kernel612/build/patch.sh gen` 导出。
 
 > 上述 Git 操作（提交 / 删除补丁）需先经确认再执行。
 
@@ -137,7 +137,7 @@ CONFIG_INITRAMFS_SOURCE="../../../../out/hi3798mv200_6.12/initramfs.cpio.gz"
 - `init` 挂载 proc/sys/devtmpfs/devpts/tmpfs 后执行
   `exec setsid cttyhack /bin/sh`
   （`CONFIG_SETSID=y`、`CONFIG_CTTYHACK=y` 已确认在 busybox 中）
-- 构建脚本：`scripts/kernel612-initramfs.sh`
+- 构建脚本：`scripts/kernel612/build/initramfs.sh`
 
 ---
 
@@ -363,7 +363,7 @@ Dropping to shell. Type 'exit' to panic (expected).
 发现并修复两处启动问题：
 
 - 原 FIP 入口 `0x020070a8` 未按页对齐，破坏 6.12 的 ADRP 地址计算。
-  新增 `scripts/kernel612-align-fip.py`，把 BL33 的 ToC 偏移补齐到 2 MiB；
+  新增 `scripts/kernel612/build/align-fip.py`，把 BL33 的 ToC 偏移补齐到 2 MiB；
   对当前 fastboot 的 FIP 基址 `0x01ffffc0` 和 64 字节 uImage 头，
   新入口为 `0x02200000`。此规则依赖该加载基址。
 - MMU 刚打开时 UART 尚未映射，删除此处直接打印 `W` 的访问；保留
@@ -404,7 +404,7 @@ out/hi3798mv200_6.12/hi_kernel_stage1_2g_booted.bin，仅用于保留历史版�
   1M fastboot、1M bootargs、4M baseparam、4M pqparam、4M logo、32M kernel、
   436M rootfs、剩余 others。rootfs 为 mmcblk0p7，46MiB 起；实际板卡布局
   仍需核对。本轮仍运行 initramfs，不切换或自动挂载 eMMC rootfs。
-- initramfs 新增 /bin/emmc-check（源 scripts/kernel612-emmc-check.sh），
+- initramfs 新增 /bin/emmc-check（源 scripts/kernel612/runtime/emmc-check.sh），
   输出日志、内存、分区与 eMMC 身份，并两次读取前 1MiB 到 RAM 后计算 SHA256。
   不向 eMMC 写入。异步探测可能晚于 shell，必要时先执行 sleep 3。
 
@@ -484,8 +484,8 @@ fdf98660a423bfaf762e9b7d3a21c17570109c6380f6002c77b370728ddc80c5。
 /sbin/init -> /lib/systemd/systemd，/bin/sh -> dash，存在
 /lib/aarch64-linux-gnu。fstab 使用 /dev/mmcblk0p7 / ext4 defaults,noatime。
 
-新增纳入 SDK 的 scripts/kernel612-init，作为打包 /init 的唯一来源，
-不再依赖 out 下手工维护的 init。scripts/kernel612-initramfs.sh 将此脚本、
+新增纳入 SDK 的 scripts/kernel612/runtime/init，作为打包 /init 的唯一来源，
+不再依赖 out 下手工维护的 init。scripts/kernel612/build/initramfs.sh 将此脚本、
 emmc-check、/run、/newroot 一起打包，启用 pipefail 并原子替换压缩包。
 启动流程：
 
@@ -920,7 +920,7 @@ systemctl status hisilicon-modules.service --no-pager
  docs/linux612-multimedia-audit.md 的“音频链本地移植”节。
 
 快照：out/hi3798mv200_6.12/audio-stage3/，由
-scripts/kernel612-audio-package.sh 生成，不是烧写/安装包。用户此前要求
+scripts/kernel612/tests/audio-package.sh 生成，不是烧写/安装包。用户此前要求
 暂不上板，本轮仍未部署或测试设备；ALSA 实际枚举、HDMI 出声、采样时钟、
 输入和压缩音频能力均未确认。原显示与视频快照保留。
 
@@ -1008,7 +1008,7 @@ TF卡20秒H.264原片已通过HDMI窗口播放，用户确认画面和原片声�
 
 另以SIGTERM在3秒中断120秒任务，timeout124预期，清理全0、无SIGKILL、PCM关闭；即时CMA空闲179244KiB，稍后下一轮开始前189340KiB。中断后再次完整播放20秒通过，483唯一输出索引、960000采样帧，最终空闲192020KiB恢复至此前完整退出水平。即时差异原因未定位，可能涉及延迟回收/共享CMA页占用，不能仅据此宣称无任何泄漏。最终无残留通道proc节点（仅vdec_ctrl），TF整盘及分区仍只读。没有新的现场口型确认，本轮是程序/资源生命周期检查。
 
-新增便捷构建入口scripts/kernel612-duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
+新增便捷构建入口scripts/kernel612/tests/duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
 
 ### 2026-10-29：Qt控制协议准备，stdin STOP上板通过
 
@@ -1036,7 +1036,7 @@ ALSA播放流新增PAUSE能力；暂停停止周期投递并调用AO Track Pause
 
 验证：暂停约4秒后恢复并完成20秒；两次PAUSED音频快照间隔2秒，hw_ptr=125952、appl_ptr=133632均不变；PAUSED状态STOP正常清理退出。前跳约30秒再后退15秒，回报位置约33秒和22秒；另前跳10秒后暂停/恢复并播完20秒，960000采样帧、最大时钟采样偏差22.3ms、清理全0。未取得本轮现场暂停/跳转观感确认。
 
-构建：`scripts/kernel612-display-probe.sh aiao`，`scripts/kernel612-duration-build.sh`，`scripts/kernel612-seek-build.sh`。
+构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/kernel612/tests/duration-build.sh`，`scripts/kernel612/tests/seek-build.sh`。
 暂停模块SHA256：196b6bc375ab8ac88674a87389699b598e027bc34dd81efddeda6743fd3f99f5。
 跳转试播程序SHA256：7d9c53ca34e65cf85c2a35a74d546ed4f6c9fdcc6274c9c0d6ae8650904762de。
 证据：pause-boardtest、seek-boardtest。
@@ -1056,3 +1056,22 @@ GPU 实验内核已写入 p6，完整旧 p6 备份保留。Mali r8p0-01rel0、�
 解绑后的重新绑定暴露 framebuffer 校验范围遗留及错误路径重复清理问题，已继续修复；修复版尚未通过上板回归。正常重启后 SSH 持续拒绝连接，已请求断电重启，尚不能确认启动状态。详情、镜像/备份哈希、构建和证据见 [GPU bring-up 记录](docs/linux612-gpu-bringup.md)。此前192MiB媒体内核不再是当前p6镜像；新GPU内核的音视频回归尚待完成。
 
 断电恢复后Mali v4加载正常，一次解绑/重绑及重绑后EGL生命周期回归通过，用户确认Qt场景文字/卡片/动画正常。新GPU内核下20秒Main10/AC3退出0、483个唯一输出索引、960000音频采样帧、软件采样最大偏差44.3ms、清理全0及PCM关闭。完整播放器主界面隔离运行20秒退出0，旧播放后端尚未接入；继续试验黑色色键的Qt/硬解图层共存。正常reboot前SSH拒绝连接的原因仍未确定，不能声称重启问题已修复。
+
+
+## 默认 GPU / Wi-Fi 平台构建（2026-11-03）
+
+`make -f Makefile.6.12`、`kernel612` 和 `kernel612_fip` 现统一构建完整平台，
+默认 `6.12.0-histb`，使用 `hi3798mv200-media-wifi.dtb`。
+厂商 GPU、媒体、xHCI 模块与内核同一次构建，不再由 Debian 镜像只取15个媒体模块。
+输出在 `out/hi3798mv200_6.12/platform/bookworm/kernel-candidate/`，
+Debian 工程默认读取该位置。`scripts/kernel612/build/platform*.{sh,py}`
+持有共同实现，HisiELEC 仅通过包装器选择自己的输出目录与版本。
+原 `kernel612_image` 和 `kernel612_raw_fip` 是明确的底层内核单独构建入口。
+主 SDK 的传统 `Makefile`/`cfg.mak` 仍属于4.4流程，不隐式混入6.12产物。
+
+RTL8188FU 固件固定上游提交并校验 SHA256，附带许可证。通用镜像不含热点密码。
+默认构建当前仍需要已准备的 SDK 媒体探针基础构建（包括 initramfs、BL31 和
+媒体模块 Kbuild）；缺少这些前置产物不代表支持从空目录完整重建 SDK。
+内核工作树变更同时导出为 `patches/6.12/0003-arm64-hisi-complete-default-USB-and-WiFi-host.patch`，
+已验证能从内核基线 `11d53ca7a` 在独立索引中精确复现11个变更/新增源码文件；
+现已提交为内核 `15dc41242`，补丁已同步导出。

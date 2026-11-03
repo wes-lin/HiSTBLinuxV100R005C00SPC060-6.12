@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Package the isolated candidate. No board access or flashing."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+
+sdk = Path(__file__).resolve().parents[3]
+work = Path(os.environ.get('HISIELEC_WORK', sdk / 'out/hi3798mv200_6.12/platform'))
+probe = work / 'bookworm/media-probe'
+kernel = probe / 'kernel'
+publish_out = work / 'bookworm/kernel-candidate'
+publish_out.parent.mkdir(parents=True, exist_ok=True)
+# fip_create updates existing files in-place; always build a fresh FIP in staging.
+# Preserve the last published package until all validation has succeeded.
+workspace = tempfile.TemporaryDirectory(prefix='kernel-package-', dir=publish_out.parent)
+out = Path(workspace.name) / 'package'
+out.mkdir()
+release = (kernel / 'include/config/kernel.release').read_text().strip()
+image = (kernel / 'arch/arm64/boot/Image').read_bytes()
+size = max(len(image), struct.unpack_from('<Q', image, 16)[0])
+(out / 'Image.pad').write_bytes(image + bytes(size - len(image)))
+subprocess.run(['mkimage', '-A', 'arm64', '-O', 'linux', '-T', 'kernel', '-C', 'none',
+                '-a', '0x02000000', '-e', '0x02000000', '-n', release,
+                '-d', str(out / 'Image.pad'), str(out / 'uImage')], check=True)
+with (out / 'uImage').open('ab') as f:
+    f.write((probe / 'hi3798mv200-hisielec.dtb').read_bytes())
+bl31 = sdk / 'out/hi3798mv200/hi3798mv2dmo/obj64/source/kernel/arm-trusted-firmware/build/hi3798mv200/debug/bl31.bin'
+subprocess.run([str(sdk / 'source/kernel/arm-trusted-firmware/tools/fip_create/fip_create'),
+                '--bl31', str(bl31), '--bl33', str(out / 'uImage'), str(out / 'hi_kernel.bin')], check=True)
+subprocess.run(['python3', str(sdk / 'scripts/kernel612/build/align-fip.py'), str(out / 'hi_kernel.bin')], check=True)
+modules = out / 'modules'
+modules.mkdir(exist_ok=True)
+exports = set()
+for path in [kernel / 'Module.symvers', *probe.glob('*/Module.symvers')]:
+    exports.update(line.split()[1] for line in path.read_text().splitlines() if len(line.split()) > 1)
+for driver in ['common', 'pdm', 'pq', 'hdmi', 'vo', 'tde', 'hifb', 'vfmw', 'vpss', 'vdec', 'adsp', 'aiao', 'adec']:
+    for module in (probe / driver).rglob('*.ko'):
+        vermagic = subprocess.check_output(['modinfo', '-F', 'vermagic', str(module)], text=True)
+        assert vermagic.startswith(release + ' '), module
+        undefined = subprocess.check_output(['nm', '-u', str(module)], text=True)
+        missing = [line.split()[-1] for line in undefined.splitlines() if line.split()[0] == 'U' and line.split()[-1] not in exports]
+        assert not missing, (module, missing)
+        shutil.copy2(module, modules / module.name)
+assert len(list(modules.glob('*.ko'))) == 15
+in_tree = out / 'in-tree'
+for module in kernel.rglob('*.ko'):
+    destination = in_tree / module.relative_to(kernel)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(module, destination)
+for name in ['modules.builtin', 'modules.builtin.modinfo', 'modules.order']:
+    shutil.copy2(kernel / name, out / name)
+(out / 'kernel-release.txt').write_text(release + '\n')
+for name, source in [('kernel.config', kernel / '.config'), ('System.map', kernel / 'System.map'),
+                     ('hi3798mv200-hisielec.dtb', probe / 'hi3798mv200-hisielec.dtb')]:
+    shutil.copy2(source, out / name)
+metadata = {'release': release, 'status': 'built-not-board-tested', 'mmz_mib': 192,
+            'gpu': 'Mali-450 DT + external modules', 'input': 'evdev built-in, uinput/RC modules',
+            'base': 'Debian 12 current media-probe kernel configuration',
+            'limitations': ['HDR deferred', 'no automatic flashing', 'new kernel requires matching media modules']}
+source = sdk / 'source/kernel/linux-6.12.y'
+metadata['kernel_commit'] = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
+changes = subprocess.check_output(['git', '-C', str(source), 'ls-files', '--modified', '--others', '--exclude-standard'], text=True).splitlines()
+metadata['kernel_worktree_files'] = []
+for name in sorted(set(changes)):
+    path = source / name
+    if path.is_file():
+        destination = out / 'kernel-source-changes' / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, destination)
+        metadata['kernel_worktree_files'].append({'path': name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
+(out / 'candidate.json').write_text(json.dumps(metadata, indent=2) + '\n')
+# Ship the exact matching GPU modules and pinned Wi-Fi firmware as part of the default.
+shutil.copytree(work / 'bookworm/gpu/modules', out / 'gpu', dirs_exist_ok=True)
+shutil.copytree(work / 'firmware', out / 'firmware', dirs_exist_ok=True)
+for module in [*modules.glob('*.ko'), *in_tree.rglob('*.ko'), *(out / 'gpu').glob('*.ko')]:
+    info = subprocess.check_output(['readelf', '-p', '.modinfo', str(module)]).decode(errors='replace')
+    assert 'vermagic=' + release + ' ' in info, module
+(out / 'Image.pad').unlink()
+entries = [hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + str(p.relative_to(out))
+           for p in sorted(out.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS']
+(out / 'SHA256SUMS').write_text('\n'.join(entries) + '\n')
+subprocess.run(['sha256sum', '--status', '-c', 'SHA256SUMS'], cwd=out, check=True)
+previous = publish_out.with_name(publish_out.name + '.previous')
+if previous.exists():
+    shutil.rmtree(previous)
+if publish_out.exists():
+    publish_out.rename(previous)
+try:
+    out.rename(publish_out)
+except BaseException:
+    if previous.exists():
+        previous.rename(publish_out)
+    raise
+if previous.exists():
+    shutil.rmtree(previous)
+workspace.cleanup()
+print(publish_out)

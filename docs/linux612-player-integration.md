@@ -48,7 +48,7 @@ ALSA播放流新增PAUSE能力；暂停停止周期投递并调用AO Track Pause
 
 验证：暂停约4秒后恢复并完成20秒；两次PAUSED音频快照间隔2秒，hw_ptr=125952、appl_ptr=133632均不变；PAUSED状态STOP正常清理退出。前跳约30秒再后退15秒，回报位置约33秒和22秒；另前跳10秒后暂停/恢复并播完20秒，960000采样帧、最大时钟采样偏差22.3ms、清理全0。未取得本轮现场暂停/跳转观感确认。
 
-构建：`scripts/kernel612-display-probe.sh aiao`，`scripts/kernel612-duration-build.sh`，`scripts/kernel612-seek-build.sh`。
+构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/kernel612/tests/duration-build.sh`，`scripts/kernel612/tests/seek-build.sh`。
 暂停模块SHA256：196b6bc375ab8ac88674a87389699b598e027bc34dd81efddeda6743fd3f99f5。
 跳转试播程序SHA256：7d9c53ca34e65cf85c2a35a74d546ed4f6c9fdcc6274c9c0d6ae8650904762de。
 证据：pause-boardtest、seek-boardtest。

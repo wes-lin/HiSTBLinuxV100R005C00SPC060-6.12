@@ -60,7 +60,7 @@ hal/ctrl/hisiv100、hal/phy/hisiv100、product/hisiv100、osal/hisiv200。
 
 ## 第一轮实际试编译（2026-10-28）
 
-复现命令：`scripts/kernel612-media-probe.sh`。
+复现命令：`scripts/kernel612/tests/media-probe.sh`。
 使用现有 6.12 .config 的副本，仅在 out/hi3798mv200_6.12/media-probe/kernel
 启用 MODULES，执行 olddefconfig/modules_prepare。现用 .build 配置及镜像未修改。
 使用原 cfg.mak 的 MV200/ARM64 SDK 宏及 common/drv/Makefile 对象清单、GCC12
@@ -180,7 +180,7 @@ mmap 使用 dma_mmap_attrs，缓存属性由同一 DMA 分配保持一致，禁�
 DMA 设备必须有有效 mask 且调用者维持驱动处于活动状态，get_device 本身不能
 阻止驱动解绑。此阶段没有新增设备树、预留池或大块分配保证。
 
-复现编译：scripts/kernel612-media-probe.sh mmz/modern/mmz_dma.o。
+复现编译：scripts/kernel612/tests/media-probe.sh mmz/modern/mmz_dma.o。
 ARM64/GCC12 编译成功，checkpatch 为 0 errors / 0 warnings；目标专用日志位于
 media-probe/dma-compile.log，不覆盖原模块的失败记录。
 新增 scripts/tests/kernel612-mmz-dma-test.py，编译实际后端及头文件，模拟 DMA/VMA
@@ -243,8 +243,8 @@ boot-info（含 50000 fuzz）、原 boot-mac（20向量+50000 fuzz），以及�
 FREE 和关闭 fd 后映射仍存活，最后 munmap；不写存储或外围寄存器。
 
 复现入口：
-- HISTB_PROBE_BUILD_KERNEL=1 scripts/kernel612-media-probe.sh physical
-- scripts/kernel612-display-probe.sh pdm|pq|hdmi|vo|tde|hifb
+- HISTB_PROBE_BUILD_KERNEL=1 scripts/kernel612/tests/media-probe.sh physical
+- scripts/kernel612/tests/display-probe.sh pdm|pq|hdmi|vo|tde|hifb
 
 当前实际构建/日志：out/hi3798mv200_6.12/media-probe/。不要把这些实验模块
 装入普通启动内核目录，也不要用旧 4.4 加载服务强行加载。最终镜像及安装包
@@ -354,7 +354,7 @@ DISP1 自动 1080p60、GP0 输出 1920x1080，HDMI HotPlug=YES、
 用户选择优先推进 VDEC/VPSS，随后明确暂时不做设备验证。本节只记录本地
 源码、构建和主机故障注入结果；不代表已解码或显示真实视频。
 
-新增试编译入口：`scripts/kernel612-display-probe.sh vfmw|vpss|vdec`。
+新增试编译入口：`scripts/kernel612/tests/display-probe.sh vfmw|vpss|vdec`。
 VFMW 选择 MV200 v5.0 的 AArch64 汇编，重新映射原 product/make_stb 相对
 对象路径，所有对象保持在独立 M= 目录；不向厂商源目录写入 .o。
 发现 common 输出目录还保留旧工作区 -2 的路径，已重建为当前 -6.12
@@ -420,7 +420,7 @@ missing-prototypes、enum-conversion 等 warning，不能描述为无警告构�
 - 原 cold display 初始化、内存查询、boot-info/boot-cmdline 测试回归。
 
 构建快照：`out/hi3798mv200_6.12/video-stage2/`，由
-`scripts/kernel612-video-package.sh` 生成。包含 raw Image、DTB、12 个 .ko、
+`scripts/kernel612/tests/video-package.sh` 生成。包含 raw Image、DTB、12 个 .ko、
 配置、System.map、导出表、日志、validation.txt 和 SHA256SUMS。打包时再次
 校验所有模块 vermagic，以及全部强未定义符号在内核/模块导出表中的存在。
 这是本地构建快照，不是安装包；raw Image 不是可烧写 FIP。旧 stage1 镜像、
@@ -436,8 +436,8 @@ missing-prototypes、enum-conversion 等 warning，不能描述为无警告构�
 用户要求音频也继续，沿用“暂时不验证设备”的约束。本轮没有连接、刷写、
 部署或重启设备；下述结果是源码适配、完整构建和主机测试，不是实际出声验证。
 
-构建入口扩展到 `scripts/kernel612-display-probe.sh adsp|aiao|adec`。
-`scripts/kernel612-media-probe.sh audio` 生成独立 `-media-audio` 配置，
+构建入口扩展到 `scripts/kernel612/tests/display-probe.sh adsp|aiao|adec`。
+`scripts/kernel612/tests/media-probe.sh audio` 生成独立 `-media-audio` 配置，
 启用 SOUND/SND/PCM/TIMER/ASoC 和 hrtimer，保留物理 MMZ、fbcon、原有启动参数
 导入路径及 mcount 兼容。本次内核 release 为
 `6.12.0-media-audio-00001-g53903f4b3588-dirty`，与旧显示实验区分。
@@ -507,7 +507,7 @@ warning，未扩大关闭错误检查的范围。4.4 完整回归构建尚未执
 主机执行硬件驱动或用测试桩声称真实中断、音频时钟、DMA 和声音已经正常。
 
 构建快照在 `out/hi3798mv200_6.12/audio-stage3/`，由
-`scripts/kernel612-audio-package.sh` 生成。包含 raw Image/DTB、15 个 .ko、
+`scripts/kernel612/tests/audio-package.sh` 生成。包含 raw Image/DTB、15 个 .ko、
 配置、System.map、导出表、构建日志、SIMD 检查、validation.txt 和 SHA256SUMS。
 打包检查全部模块 vermagic 和强未定义符号的导出来源。它不是可烧写 FIP 或
 rootfs 安装包；没有启用新的音频自启动服务。旧 media-stage1 和 video-stage2
@@ -603,7 +603,7 @@ ChanBufferDeInit、FreeChan、VDEC_DeInit、HI_SYS_DeInit 全部返回 0。
   缓冲当作不匹配。ASan/UBSan 实测两种分配的逻辑长度/实际分配长度，
   以及特权映射、其他会话隔离、边界、退休块和引用释放路径。
 - 板端原 libhi_msp 的 VDEC 是 SMMU 版本。测试脚本
-  scripts/kernel612-vdec-smoke-build.sh 将三个 VDEC API 源文件以物理模式
+  scripts/kernel612/tests/vdec-smoke-build.sh 将三个 VDEC API 源文件以物理模式
   编译进独立测试程序，复用其余原 SDK 动态库；未覆盖板端全局库或播放器。
   使用 SDK 旧 ARM64 工具链以兼容 Debian 9。厂商 API 仍有未使用参数警告。
 - Makefile.6.12 在生成 uImage.tmp 前创建 KERNEL_OUT，以支持全新的独立目录。
@@ -639,13 +639,13 @@ ChanBufferDeInit、FreeChan、VDEC_DeInit、HI_SYS_DeInit 全部返回 0。
 
 最终视频单测完整输入6711769字节 ES，EOS；送入1002个 VPSS 输出（存在重复），每秒采样21次不同显示索引，最后索引500、队列排空。停止/解绑/销毁窗口与源通道全部返回0，恢复fb显示。原片AAC先在主机解码为48kHz/双声道/S16_LE PCM；板端ALSA按四分之一音量写入并排空960000帧，20秒，返回0。视频与音频进程并发启动，用户确认同时有画面和原片声音，但不代表时间戳同步通过，也不代表板端AAC/ADEC已验证。
 
-构建入口 `scripts/kernel612-vdec-smoke-build.sh` 同时生成视频试播工具；`scripts/kernel612-pcm-file-build.sh` 使用已隔离构建的alsa-lib1.0.28静态库和GCC12生成PCM文件工具。完整日志、失败轮次说明、准备文件和复现方法保存在 `out/hi3798mv200_6.12/hdmi-boardtest/README.txt`。收尾检查：无残留win/vdec/vpss通道proc节点，PCM关闭、fb显示ON、无失败systemd单元，TF仍ro/norecovery。VDEC打开时已有缺少demux回调日志仍在，ES路径不使用demux。
+构建入口 `scripts/kernel612/tests/vdec-smoke-build.sh` 同时生成视频试播工具；`scripts/kernel612/tests/pcm-file-build.sh` 使用已隔离构建的alsa-lib1.0.28静态库和GCC12生成PCM文件工具。完整日志、失败轮次说明、准备文件和复现方法保存在 `out/hi3798mv200_6.12/hdmi-boardtest/README.txt`。收尾检查：无残留win/vdec/vpss通道proc节点，PCM关闭、fb显示ON、无失败systemd单元，TF仍ro/norecovery。VDEC打开时已有缺少demux回调日志仍在，ES路径不使用demux。
 
 仍未完成：直接从TF容器实时解复用播放、板端AAC/ADEC、音画同步、HEVC/10bit/4K、长时间压力测试；此前首帧亮度与软件参考差异也仍待查。
 
 ### 2026-10-29：直接 TF 容器播放、板端 AAC 软件解码
 
-新增 `scripts/media612/container-hdmi-play.c` 与 `scripts/kernel612-container-build.sh`。最终单进程直接打开 `/mnt/tf612/qt-audio-test-20s.mkv`，板端 libavformat57 解复用、H.264 Annex B 转换后送物理 VDEC/VFMW/VPSS/WIN；原包PTS以毫秒送解码器。AAC通过板端libavcodec57软件解码、libavresample3转换为S16、ALSA播放48kHz立体声，音量四分之一。不再需要主机预先提取视频或解码声音；这不代表海思ADEC压缩AAC已验证。
+新增 `scripts/media612/container-hdmi-play.c` 与 `scripts/kernel612/tests/container-build.sh`。最终单进程直接打开 `/mnt/tf612/qt-audio-test-20s.mkv`，板端 libavformat57 解复用、H.264 Annex B 转换后送物理 VDEC/VFMW/VPSS/WIN；原包PTS以毫秒送解码器。AAC通过板端libavcodec57软件解码、libavresample3转换为S16、ALSA播放48kHz立体声，音量四分之一。不再需要主机预先提取视频或解码声音；这不代表海思ADEC压缩AAC已验证。
 
 沿用板端Debian9 FFmpeg3.2.18运行库，开发头文件从对应ARM64 dev包隔离提取；链接用的运行库只读复制到本地，未更换板端全局库、旧Qt播放器、内核或模块。依赖URL/哈希保存在 container-boardtest/dependency-provenance.txt，FFmpeg3.2旧API弃用警告仍在。工具限定H264/25fps/不超过1080p、AAC48kHz双声道、25秒试播，不是完整通用播放器。
 
@@ -657,7 +657,7 @@ ChanBufferDeInit、FreeChan、VDEC_DeInit、HI_SYS_DeInit 全部返回 0。
 
 ### 2026-10-29：音视频分线程、无丢帧启动对齐
 
-新增隔离试播工具 `scripts/media612/container-sync-play.c` 与构建入口 `scripts/kernel612-sync-build.sh`。主线程只做TF容器解复用及视频ES投递；独立视频线程接收VPSS帧并送WIN；独立音频线程从有容量上限的128包AAC引用队列中取包，完成板端AAC软件解码、重采样和ALSA写入。等窗口确有当前图像后才启动声音。没有使用丢帧或人为PTS偏移。原串行工具、内核和模块均保留。
+新增隔离试播工具 `scripts/media612/container-sync-play.c` 与构建入口 `scripts/kernel612/tests/sync-build.sh`。主线程只做TF容器解复用及视频ES投递；独立视频线程接收VPSS帧并送WIN；独立音频线程从有容量上限的128包AAC引用队列中取包，完成板端AAC软件解码、重采样和ALSA写入。等窗口确有当前图像后才启动声音。没有使用丢帧或人为PTS偏移。原串行工具、内核和模块均保留。
 
 队列由mutex保护，停止/失败标志使用原子访问；音频写入计数和snd_pcm_delay快照有独立mutex。先停止并join线程，再解绑/销毁窗口、停止解码器及释放缓冲区；未成功入队的VPSS引用由线程释放，成功入队则交WIN回收。AAC包引用、resampler、AVFrame、codec及PCM也均在音频线程join后释放。
 
@@ -715,7 +715,7 @@ ChanBufferDeInit、FreeChan、VDEC_DeInit、HI_SYS_DeInit 全部返回 0。
 
 另以SIGTERM在3秒中断120秒任务，timeout124预期，清理全0、无SIGKILL、PCM关闭；即时CMA空闲179244KiB，稍后下一轮开始前189340KiB。中断后再次完整播放20秒通过，483唯一输出索引、960000采样帧，最终空闲192020KiB恢复至此前完整退出水平。即时差异原因未定位，可能涉及延迟回收/共享CMA页占用，不能仅据此宣称无任何泄漏。最终无残留通道proc节点（仅vdec_ctrl），TF整盘及分区仍只读。没有新的现场口型确认，本轮是程序/资源生命周期检查。
 
-新增便捷构建入口scripts/kernel612-duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
+新增便捷构建入口scripts/kernel612/tests/duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
 
 ### 2026-10-29：Qt控制协议准备，stdin STOP上板通过
 
@@ -743,7 +743,7 @@ ALSA播放流新增PAUSE能力；暂停停止周期投递并调用AO Track Pause
 
 验证：暂停约4秒后恢复并完成20秒；两次PAUSED音频快照间隔2秒，hw_ptr=125952、appl_ptr=133632均不变；PAUSED状态STOP正常清理退出。前跳约30秒再后退15秒，回报位置约33秒和22秒；另前跳10秒后暂停/恢复并播完20秒，960000采样帧、最大时钟采样偏差22.3ms、清理全0。未取得本轮现场暂停/跳转观感确认。
 
-构建：`scripts/kernel612-display-probe.sh aiao`，`scripts/kernel612-duration-build.sh`，`scripts/kernel612-seek-build.sh`。
+构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/kernel612/tests/duration-build.sh`，`scripts/kernel612/tests/seek-build.sh`。
 暂停模块SHA256：196b6bc375ab8ac88674a87389699b598e027bc34dd81efddeda6743fd3f99f5。
 跳转试播程序SHA256：7d9c53ca34e65cf85c2a35a74d546ed4f6c9fdcc6274c9c0d6ae8650904762de。
 证据：pause-boardtest、seek-boardtest。

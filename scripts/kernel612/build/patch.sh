@@ -1,19 +1,19 @@
 #!/bin/bash
 #================================================================
-#  kernel612-patch.sh - Linux 6.12 hi3798mv200 patch management
+#  patch.sh - Linux 6.12 hi3798mv200 patch management
 #
 #  Usage:
-#    ./scripts/kernel612-patch.sh status   # diff stat vs v6.12
-#    ./scripts/kernel612-patch.sh gen      # export patches to patches/6.12/
-#    ./scripts/kernel612-patch.sh apply    # apply patches onto clean v6.12
-#    ./scripts/kernel612-patch.sh reset    # discard uncommitted kernel changes
+#    ./scripts/kernel612/build/patch.sh status   # diff stat vs v6.12
+#    ./scripts/kernel612/build/patch.sh gen      # export patches to patches/6.12/
+#    ./scripts/kernel612/build/patch.sh apply    # apply patches onto clean v6.12
+#    ./scripts/kernel612/build/patch.sh reset    # discard uncommitted kernel changes
 #
 #  Kernel work tree: source/kernel/linux-6.12.y
 #  Kernel branch   : hi3798mv200-6.12 (based on tag v6.12)
 #================================================================
 set -e
 
-SDK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+SDK_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 KERNEL_DIR="${SDK_DIR}/source/kernel/linux-6.12.y"
 PATCH_DIR="${SDK_DIR}/patches/6.12"
 BASE_TAG="v6.12"

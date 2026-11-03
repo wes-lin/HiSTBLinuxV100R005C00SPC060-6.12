@@ -2,7 +2,7 @@
 # Headers: Debian9 FFmpeg3.2.18 dev packages extracted in isolated sysroot.
 # Link libraries copied read-only from the test board, never installed globally.
 set -eu
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$sdk"
 deps="$sdk/out/hi3798mv200_6.12/container-boardtest"
 out="${HISTB_CONTAINER_OUT:-$deps}"
@@ -12,7 +12,7 @@ cc="$sdk/tools/linux/toolchains/aarch64-histbv100-linux/bin/aarch64-histbv100-li
 libs="$sdk/out/hi3798mv200/hi3798mv2dmo/lib64/share"
 api="$deps/api"
 if [ ! -f "$api/mpi_vdec.o" ]; then
- HISTB_VDEC_OUT="$deps" "$sdk/scripts/kernel612-vdec-smoke-build.sh"
+ HISTB_VDEC_OUT="$deps" "$sdk/scripts/kernel612/tests/vdec-smoke-build.sh"
 fi
 "$cc" -O2 -g -Wall -Wextra -D_GNU_SOURCE -DCHIP_TYPE_hi3798mv200 \
  -DHI_VDEC_USERDATA_CC_SUPPORT=1 -DHI_VDEC_USERDATA_CC_BUFSIZE=0xC000 \

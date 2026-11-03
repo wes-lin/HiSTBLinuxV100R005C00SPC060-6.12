@@ -1,7 +1,7 @@
 #!/bin/sh
 # Uses the isolated alsa-lib 1.0.28 already built for the audio board test.
 set -eu
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$sdk"
 out="${HISTB_PCM_OUT:-$sdk/out/hi3798mv200_6.12/hdmi-boardtest}"
 alsa="$sdk/out/hi3798mv200_6.12/audio-boardtest/alsa/alsa-lib-1.0.28"

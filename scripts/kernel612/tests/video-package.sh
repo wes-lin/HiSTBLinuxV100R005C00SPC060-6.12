@@ -1,7 +1,7 @@
 #!/bin/sh
 # Snapshot locally built video/audio experiment artifacts without deployment.
 set -eu
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 probe="$sdk/out/hi3798mv200_6.12/media-probe"
 build="$probe/kernel"
 stage=${1:-video}
@@ -112,8 +112,8 @@ Secondary engines, real decode/VPSS operation, memory bandwidth, video
 presentation, old user libraries and synchronization still require review
 and later hardware validation. Build success is not evidence of playback.
 
-Rebuild common modules using scripts/kernel612-media-probe.sh physical;
-build each video/display driver using scripts/kernel612-display-probe.sh.
+Rebuild common modules using scripts/kernel612/tests/media-probe.sh physical;
+build each video/display driver using scripts/kernel612/tests/display-probe.sh.
 The first full kernel build needs HISTB_PROBE_BUILD_KERNEL=1.
 Host tests are in scripts/tests/kernel612-{mmz-*,vdec-*,video-*}-test.py.
 README
@@ -155,11 +155,11 @@ card-before-component teardown, and queued START/timer quiesce ordering.
 Kernel and all 15 module exports/vermagic are checked. Legacy SDK sources
 retain warnings; successful modpost does not establish real audio output.
 
-Rebuild: HISTB_PROBE_BUILD_KERNEL=1 scripts/kernel612-media-probe.sh audio
-Then run scripts/kernel612-display-probe.sh for each desired media driver,
+Rebuild: HISTB_PROBE_BUILD_KERNEL=1 scripts/kernel612/tests/media-probe.sh audio
+Then run scripts/kernel612/tests/display-probe.sh for each desired media driver,
 build hisilicon/hi3798mv200-media.dtb in the probe kernel, run
 scripts/tests/kernel612-adsp-assembly-test.py, and snapshot with
-scripts/kernel612-audio-package.sh.
+scripts/kernel612/tests/audio-package.sh.
 README
 fi
 python3 - "$target" <<'PY'

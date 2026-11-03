@@ -15,7 +15,7 @@ if [ "$target" = physical ] || [ "$target" = audio ]; then
     physical=y
     target=modules
 fi
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 kernel="$sdk/source/kernel/linux-6.12.y"
 probe="$sdk/out/hi3798mv200_6.12/media-probe"
 build="$probe/kernel"

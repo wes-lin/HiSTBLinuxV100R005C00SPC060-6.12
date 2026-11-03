@@ -3,7 +3,7 @@
 set -eu
 driver=${1:-hdmi}
 case "$driver" in pdm|pq|hdmi|vo|tde|hifb|vdec|vpss|vfmw|adsp|aiao|adec|gpu) ;; *) echo "Unsupported driver: $driver" >&2; exit 2 ;; esac
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 kernel="$sdk/source/kernel/linux-6.12.y"
 probe="$sdk/out/hi3798mv200_6.12/media-probe"
 build="${HISTB_MEDIA_KERNEL_BUILD:-$probe/kernel}"

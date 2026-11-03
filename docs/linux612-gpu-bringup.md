@@ -19,7 +19,7 @@ SDK r8 驱动适配包括定时器、VM fault、shrinker、DMA fence、OPP/devfr
 ```sh
 HISTB_MEDIA_KERNEL_BUILD="$PWD/out/hi3798mv200_6.12/gpu-probe/kernel" \
 HISTB_MEDIA_MODULE_OUT="$PWD/out/hi3798mv200_6.12/gpu-probe/driver" \
-scripts/kernel612-display-probe.sh gpu
+scripts/kernel612/tests/display-probe.sh gpu
 ```
 
 输出为 `gpu-probe/driver/utgard/r8p0-01rel0/mali.ko`。先加载 regulator、clock，再加载 Mali。不要混用旧 SDK GPU 时钟/调压驱动。支持模块暂用 `gpu-probe/support` 外置 Kbuild，尚未加入内核 Kconfig。

@@ -46,7 +46,7 @@ CFG_HI_KERNEL_CROSS_COMPILE=$(CFG_HI_KERNEL_6_12_TOOLCHAIN_PREFIX)-
 HI_KERNEL_6_12_IMAGE=uImage
 # Board is ARM64 (vendor kernel/modules/rootfs are all aarch64)
 HI_KERNEL_6_12_LOADADDR=0x02000000
-HI_KERNEL_6_12_DTB=hi3798mv200.dtb
+HI_KERNEL_6_12_DTB=hi3798mv200-media-wifi.dtb
 
 #----------------------------------------------------------------
 # Feature switches (for minimal boot)
