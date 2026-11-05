@@ -148,8 +148,7 @@ HI_VOID PDM_GetDefDispParam(HI_UNF_DISP_E enDisp, HI_DISP_PARAM_S *pstDispParam)
     {
         pstDispParam->enSrcDisp         = HI_UNF_DISPLAY1;
 #ifdef HI_MEDIA_PHYSICAL
-        /* Match the board's 1080p HDMI output; the 1280x720 graphics plane
-         * is scaled by VDP and remains within the proven MMZ footprint. */
+        /* Match the board's 1080p HDMI output. */
         pstDispParam->enFormat          = HI_UNF_ENC_FMT_1080P_60;
 #else
         pstDispParam->enFormat          = HI_UNF_ENC_FMT_720P_60;
@@ -159,8 +158,16 @@ HI_VOID PDM_GetDefDispParam(HI_UNF_DISP_E enDisp, HI_DISP_PARAM_S *pstDispParam)
         pstDispParam->u32Saturation     = 50;
         pstDispParam->u32HuePlus        = 50;
         pstDispParam->bGammaEnable      = HI_FALSE;
+#if defined(HI_MEDIA_PHYSICAL) && LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+        /* VOU and HIFB both consume these defaults before fbcon attaches.
+         * Keep the console native-sized from its first frame, rather than
+         * stretching 720p until the Kodi startup service aligns the canvas. */
+        pstDispParam->u32VirtScreenWidth = 1920;
+        pstDispParam->u32VirtScreenHeight = 1080;
+#else
         pstDispParam->u32VirtScreenWidth = 1280;
         pstDispParam->u32VirtScreenHeight = 720;
+#endif
 
         memset(&(pstDispParam->stOffsetInfo), 0x0, sizeof(HI_UNF_DISP_OFFSET_S));
 

@@ -1,4 +1,5 @@
 #include <linux/device.h>
+#include <linux/version.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/fs.h>
@@ -4265,11 +4266,21 @@ static HI_S32 HdmiFileClose(struct inode *inode, struct file *filp)
             pstHdmiDev = GetHdmiDevice(u32HdmiId);
             if (pstHdmiDev != HI_NULL)
             {
-                pstHdmiDev->u32UserCnt = 0;
                 if (pstHdmiDev->enRunState & HDMI_RUN_STATE_OPEN)
                 {
                     /* lock here and unlock in HdmiRelease */
                     HDMI_MUTEX_LOCK(s_HdmiMutex);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+                    /* EDID/status ioctls do not create a CMD_HDMI_OPEN user
+                     * session. Closing that query fd must not stop the
+                     * boot/display driver's still-owned HDMI transmitter. */
+                    if (pstHdmiDev->u32KernelCnt > 0 && pstHdmiDev->u32UserCnt == 0)
+                    {
+                        HDMI_MUTEX_UNLOCK(s_HdmiMutex);
+                        continue;
+                    }
+#endif
+                    pstHdmiDev->u32UserCnt = 0;
                     HdmiRelease(pstHdmiDev);
                     HDMI_MUTEX_UNLOCK(s_HdmiMutex);
                 }

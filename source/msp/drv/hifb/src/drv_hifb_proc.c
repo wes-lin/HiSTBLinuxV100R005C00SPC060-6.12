@@ -200,7 +200,13 @@ HI_VOID DRV_HIFB_DestoryProc(HI_U32 LayerID)
 
    WbcLayerID = par->stProcInfo.WbcLayerID;
 
-   HIFB_DestoryProc(WbcLayerID);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+   /* Zero is an unset WBC id, not ownership of the primary G0 proc entry. */
+   if (WbcLayerID != HIFB_LAYER_HD_0)
+#endif
+   {
+       HIFB_DestoryProc(WbcLayerID);
+   }
 
    return;
 }

@@ -5711,9 +5711,16 @@ static HI_S32 DRV_HIFB_Open(struct fb_info *info, HI_S32 user)
 #endif
 
     par->stExtendInfo.bShow = HI_TRUE;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+    /* G1 is an auxiliary cover: do not expose its unpainted buffer on open. */
+    if (par->stBaseInfo.u32LayerID == HIFB_LAYER_HD_1)
+    {
+        par->stExtendInfo.bShow = HI_FALSE;
+    }
+#endif
     par->bVblank = HI_TRUE;
 
-    g_stDrvAdpCallBackFunction.HIFB_DRV_EnableLayer(par->stBaseInfo.u32LayerID, HI_TRUE);
+    g_stDrvAdpCallBackFunction.HIFB_DRV_EnableLayer(par->stBaseInfo.u32LayerID, par->stExtendInfo.bShow);
 
 #ifdef CFG_HIFB_LOGO_SUPPORT
     if (HIFB_LAYER_HD_0 == par->stBaseInfo.u32LayerID)
@@ -6296,6 +6303,16 @@ static HI_S32 DRV_HIFB_ParseInsmodParameter(HI_VOID)
        {
           s_stLayer[u32LayerId].u32LayerSize = (0 == gs_u32MenuconfigLayerSize[u32LayerId]) ?
                                                (CONFIG_GFX_HIFB_DEFAULT_SIZE) : (HI_HIFB_GetMemSize(gs_u32MenuconfigLayerSize[u32LayerId] * 1024,1));
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+          /* Early fbcon opens the boot's 720p layer before rootfs options are
+           * available. Keep enough VRAM for a 1080p double-buffered EGL handoff
+           * without closing/reallocating the console layer. */
+          if (u32LayerId == HIFB_LAYER_HD_0 &&
+              s_stLayer[u32LayerId].u32LayerSize < 1920U * 1080U * 4U * 2U)
+          {
+              s_stLayer[u32LayerId].u32LayerSize = 1920U * 1080U * 4U * 2U;
+          }
+#endif
        }
 
        return HI_SUCCESS;
