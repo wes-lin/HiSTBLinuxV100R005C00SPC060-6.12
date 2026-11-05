@@ -1,5 +1,7 @@
 # Hi3798MV200 适配 Linux 6.12 移植任务清单
 
+> 2026-11-04归档说明：早期媒体验证源码和配套构建脚本已移至 `scripts/archive/media612/`；本文相关路径已更新，历史验证结论保持原样。
+
 > 更新时间：2026-10-27
 > 目标：把 HiSTBLinuxV100R005C00SPC060-6.12 的内核从 Linux 4.4.35 升级到 Linux 6.12，
 > 第一阶段先做到 **上电 → fastboot → ATF → Linux 6.12 → initramfs shell**。
@@ -920,7 +922,7 @@ systemctl status hisilicon-modules.service --no-pager
  docs/linux612-multimedia-audit.md 的“音频链本地移植”节。
 
 快照：out/hi3798mv200_6.12/audio-stage3/，由
-scripts/kernel612/tests/audio-package.sh 生成，不是烧写/安装包。用户此前要求
+scripts/archive/media612/build/audio-package.sh 生成，不是烧写/安装包。用户此前要求
 暂不上板，本轮仍未部署或测试设备；ALSA 实际枚举、HDMI 出声、采样时钟、
 输入和压缩音频能力均未确认。原显示与视频快照保留。
 
@@ -964,11 +966,11 @@ TF卡20秒H.264原片已通过HDMI窗口播放，用户确认画面和原片声�
 
 ### 2026-10-29：HEVC Main10 首轮异常中断，尚未通过
 
-新增隔离的 `scripts/media612/container-hevc-play.c`，保留已验证同步播放器。板端元数据确认 TF 的 Tiger 片源为 HEVC Main10 1920x1036/24fps，默认 AC3 48kHz 六声道；新工具限定不超过1080p、取前20秒，声音软件解码并下混为48kHz立体声。初始化返回0，日志记录 `AUDIO_START first_display_pts=0`，随后 SSH 中断；没有完整播放、同步或清理结果。后续 TCP22 可连接但 SSH 标识前即关闭，未取到内核日志，不能推断为重启、OOM或某个驱动故障。未修改内核、模块或启动分区。恢复管理连接后须先取故障证据，分离解码/显示/音频测试，再重试组合播放。证据：`out/hi3798mv200_6.12/hevc-boardtest/README.txt`。
+新增隔离的 `scripts/archive/media612/src/container-hevc-play.c`，保留已验证同步播放器。板端元数据确认 TF 的 Tiger 片源为 HEVC Main10 1920x1036/24fps，默认 AC3 48kHz 六声道；新工具限定不超过1080p、取前20秒，声音软件解码并下混为48kHz立体声。初始化返回0，日志记录 `AUDIO_START first_display_pts=0`，随后 SSH 中断；没有完整播放、同步或清理结果。后续 TCP22 可连接但 SSH 标识前即关闭，未取到内核日志，不能推断为重启、OOM或某个驱动故障。未修改内核、模块或启动分区。恢复管理连接后须先取故障证据，分离解码/显示/音频测试，再重试组合播放。证据：`out/hi3798mv200_6.12/hevc-boardtest/README.txt`。
 
 2026-10-29 用户断电重启后已恢复 SSH。仅当前启动 journal，无 /sys/fs/pstore；现存日志未定位上一轮异常原因。重新加载六个音视频模块，TF整盘/分区设只读并以ro,noload挂载。H.264基线重播通过：501唯一帧、1002输出、960512音频采样帧、无主动丢帧，清理全0；本轮最大时钟采样偏差58.7ms。
 
-新增 `scripts/media612/container-audio-smoke.c`，不初始化视频硬件，单独读取Tiger片源默认AC3六声道，板端软件解码并下混48kHz立体声，四分之一音量。20秒960000采样帧写入和排空通过，退出PCM关闭，可用内存恢复约899MiB、SSH持续可用。该结果表明AC3音频路径在此独立用例中可正常结束，不证明与Main10并行时稳定，也不能据此确定上一轮故障属于视频驱动。日志 recovery-h264.log、ac3-audio-only.log、ac3-active-state.log、reboot-diagnostics.log 位于 hevc-boardtest。Main10完整播放仍未通过。
+新增 `scripts/archive/media612/src/container-audio-smoke.c`，不初始化视频硬件，单独读取Tiger片源默认AC3六声道，板端软件解码并下混48kHz立体声，四分之一音量。20秒960000采样帧写入和排空通过，退出PCM关闭，可用内存恢复约899MiB、SSH持续可用。该结果表明AC3音频路径在此独立用例中可正常结束，不证明与Main10并行时稳定，也不能据此确定上一轮故障属于视频驱动。日志 recovery-h264.log、ac3-audio-only.log、ac3-active-state.log、reboot-diagnostics.log 位于 hevc-boardtest。Main10完整播放仍未通过。
 
 ### 2026-10-29：Main10 分段测试与 CMA 分配失败证据
 
@@ -994,7 +996,7 @@ TF卡20秒H.264原片已通过HDMI窗口播放，用户确认画面和原片声�
 
 ### 2026-10-29：Main10/AC3 两分钟连续播放
 
-新增隔离 `scripts/media612/container-duration-play.c`，保留已验证播放器，支持20..300秒（默认120）及duration+8秒墙钟上限。按音视频各自DTS截止后再结束输入，避免原先任一流到20秒即截断另一流；B帧重排会产生截止PTS之后少量视频，非精确裁剪。唯一索引表扩至32768，验收阈值与采样区间随时长缩放。先20秒检查482唯一索引、960000音频采样帧、清理全0。
+新增隔离 `scripts/archive/media612/src/container-duration-play.c`，保留已验证播放器，支持20..300秒（默认120）及duration+8秒墙钟上限。按音视频各自DTS截止后再结束输入，避免原先任一流到20秒即截断另一流；B帧重排会产生截止PTS之后少量视频，非精确裁剪。唯一索引表扩至32768，验收阈值与采样区间随时长缩放。先20秒检查482唯一索引、960000音频采样帧、清理全0。
 
 192MiB媒体池上直接TF读取Tiger片源，HEVC Main10 1920x1036/24fps硬解，AC3六声道软件解码下混48kHz立体声：120秒试播完成，2883唯一索引0..2882、5760000音频采样帧，主动丢帧0、清理全0。120个每秒时钟样本范围-60.3..-17.7ms，最大绝对值60.3ms；只代表本次软件PTS/ALSA进度采样，不是物理HDMI同步测量。有效RSS采样固定24800KiB，播放中CMA空闲75920KiB、退出191580KiB（含默认池），未出现新CMA失败；不能据两分钟证明全片稳定或不存在缓慢泄漏。现场听感问题已询问，尚未返回本轮确认。最终PCM关闭、SSH正常、TF整盘/分区只读，ro/noload挂载。
 
@@ -1008,7 +1010,7 @@ TF卡20秒H.264原片已通过HDMI窗口播放，用户确认画面和原片声�
 
 另以SIGTERM在3秒中断120秒任务，timeout124预期，清理全0、无SIGKILL、PCM关闭；即时CMA空闲179244KiB，稍后下一轮开始前189340KiB。中断后再次完整播放20秒通过，483唯一输出索引、960000采样帧，最终空闲192020KiB恢复至此前完整退出水平。即时差异原因未定位，可能涉及延迟回收/共享CMA页占用，不能仅据此宣称无任何泄漏。最终无残留通道proc节点（仅vdec_ctrl），TF整盘及分区仍只读。没有新的现场口型确认，本轮是程序/资源生命周期检查。
 
-新增便捷构建入口scripts/kernel612/tests/duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
+新增便捷构建入口scripts/archive/media612/build/duration-build.sh，重新构建哈希仍为72576a3118fd97734f6a2d46d5723372eb2b87670ef5a454749a4c6497f3ea77。日志位于out/hi3798mv200_6.12/cycle-boardtest。当前仍使用192MiB实验启动镜像；全片、4K/HDR和Qt整合尚未完成。
 
 ### 2026-10-29：Qt控制协议准备，stdin STOP上板通过
 
@@ -1022,7 +1024,7 @@ TF卡20秒H.264原片已通过HDMI窗口播放，用户确认画面和原片声�
 
 container-duration-play.c新增可选HISTB_PLAYER_PROTOCOL：将原stdout诊断重定向stderr，以独立stdout回报STATE PLAYING、PRESENTED、POSITION position_ms duration_ms及STATE STOPPED。首帧信息实际可用后才回报开始；时长取容器元数据，受限片段结束不伪报全片EOS。真实失败发ERROR，主动STOP保持中断退出1。仅是Qt后端协议子集，暂停、跳转、字幕、选轨及UI图层尚未接入，现有Qt脚本/服务未替换。
 
-新增scripts/media612/run-duration-trial.sh，板端nohup运行，保存播放/协议、前后内核日志、内存/PCM状态及原子发布exit-status。20秒持久试播在启动SSH命令返回后独立完成，退出0；主机取回验证PLAYING/PRESENTED顺序、POSITION单调、片尾>19s、STOPPED及PCM关闭。另stdin STOP在3秒触发，stdout仅含协议、退出1，清理全0、PCM关闭。本轮没有重做5分钟验证。证据out/hi3798mv200_6.12/protocol-boardtest。
+新增scripts/archive/media612/src/run-duration-trial.sh，板端nohup运行，保存播放/协议、前后内核日志、内存/PCM状态及原子发布exit-status。20秒持久试播在启动SSH命令返回后独立完成，退出0；主机取回验证PLAYING/PRESENTED顺序、POSITION单调、片尾>19s、STOPPED及PCM关闭。另stdin STOP在3秒触发，stdout仅含协议、退出1，清理全0、PCM关闭。本轮没有重做5分钟验证。证据out/hi3798mv200_6.12/protocol-boardtest。
 
 ### 暂停和跳转试验（2026-10-29）
 
@@ -1036,7 +1038,7 @@ ALSA播放流新增PAUSE能力；暂停停止周期投递并调用AO Track Pause
 
 验证：暂停约4秒后恢复并完成20秒；两次PAUSED音频快照间隔2秒，hw_ptr=125952、appl_ptr=133632均不变；PAUSED状态STOP正常清理退出。前跳约30秒再后退15秒，回报位置约33秒和22秒；另前跳10秒后暂停/恢复并播完20秒，960000采样帧、最大时钟采样偏差22.3ms、清理全0。未取得本轮现场暂停/跳转观感确认。
 
-构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/kernel612/tests/duration-build.sh`，`scripts/kernel612/tests/seek-build.sh`。
+构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/archive/media612/build/duration-build.sh`，`scripts/archive/media612/build/seek-build.sh`。
 暂停模块SHA256：196b6bc375ab8ac88674a87389699b598e027bc34dd81efddeda6743fd3f99f5。
 跳转试播程序SHA256：7d9c53ca34e65cf85c2a35a74d546ed4f6c9fdcc6274c9c0d6ae8650904762de。
 证据：pause-boardtest、seek-boardtest。

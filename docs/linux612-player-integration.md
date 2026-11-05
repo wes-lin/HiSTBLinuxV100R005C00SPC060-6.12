@@ -1,5 +1,7 @@
 # Linux 6.12 播放器接入记录
 
+> 2026-11-04归档说明：早期媒体验证源码和配套构建脚本已移至 `scripts/archive/media612/`；本文相关路径已更新，历史验证结论保持原样。
+
 当前硬件验证使用独立 VDEC/VPSS/WIN + FFmpeg 软件音频 + ALSA 客户端。
 Qt 播放器的入口是 `sample/qt-player/src/core/player-controller.cpp` 中启动的
 `start-media.sh`；现有 `sample/qt-player/runtime/start-media.sh` 仍加载
@@ -11,7 +13,7 @@ AUDIO_SET、AUDIO_QUERY、RECT、TEXT_SET、TEXT_QUERY、SEEK_READY。
 它解析 STATE、POSITION、PRESENTED、EOS、ERROR/FAILURE，以及音轨和字幕消息。
 仅有可播放的视频程序仍不足以满足这一协议。
 
-首个接入步骤在 `scripts/media612/container-duration-play.c` 增加可选
+首个接入步骤在 `scripts/archive/media612/src/container-duration-play.c` 增加可选
 `HISTB_CONTROL_STDIN=1`：按行接收 STOP，复用正常停止和线程 join、WIN 解绑、
 VDEC 缓冲区释放、PCM 关闭路径；其他命令明确报告不支持。未设置环境变量时
 不读取 stdin，保留原独立试播行为。STOP 属于中断，程序仍以非零状态退出，
@@ -34,7 +36,7 @@ VDEC 缓冲区释放、PCM 关闭路径；其他命令明确报告不支持。�
 
 container-duration-play.c新增可选HISTB_PLAYER_PROTOCOL：将原stdout诊断重定向stderr，以独立stdout回报STATE PLAYING、PRESENTED、POSITION position_ms duration_ms及STATE STOPPED。首帧信息实际可用后才回报开始；时长取容器元数据，受限片段结束不伪报全片EOS。真实失败发ERROR，主动STOP保持中断退出1。仅是Qt后端协议子集，暂停、跳转、字幕、选轨及UI图层尚未接入，现有Qt脚本/服务未替换。
 
-新增scripts/media612/run-duration-trial.sh，板端nohup运行，保存播放/协议、前后内核日志、内存/PCM状态及原子发布exit-status。20秒持久试播在启动SSH命令返回后独立完成，退出0；主机取回验证PLAYING/PRESENTED顺序、POSITION单调、片尾>19s、STOPPED及PCM关闭。另stdin STOP在3秒触发，stdout仅含协议、退出1，清理全0、PCM关闭。本轮没有重做5分钟验证。证据out/hi3798mv200_6.12/protocol-boardtest。
+新增scripts/archive/media612/src/run-duration-trial.sh，板端nohup运行，保存播放/协议、前后内核日志、内存/PCM状态及原子发布exit-status。20秒持久试播在启动SSH命令返回后独立完成，退出0；主机取回验证PLAYING/PRESENTED顺序、POSITION单调、片尾>19s、STOPPED及PCM关闭。另stdin STOP在3秒触发，stdout仅含协议、退出1，清理全0、PCM关闭。本轮没有重做5分钟验证。证据out/hi3798mv200_6.12/protocol-boardtest。
 
 ### 暂停和跳转试验（2026-10-29）
 
@@ -48,7 +50,7 @@ ALSA播放流新增PAUSE能力；暂停停止周期投递并调用AO Track Pause
 
 验证：暂停约4秒后恢复并完成20秒；两次PAUSED音频快照间隔2秒，hw_ptr=125952、appl_ptr=133632均不变；PAUSED状态STOP正常清理退出。前跳约30秒再后退15秒，回报位置约33秒和22秒；另前跳10秒后暂停/恢复并播完20秒，960000采样帧、最大时钟采样偏差22.3ms、清理全0。未取得本轮现场暂停/跳转观感确认。
 
-构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/kernel612/tests/duration-build.sh`，`scripts/kernel612/tests/seek-build.sh`。
+构建：`scripts/kernel612/tests/display-probe.sh aiao`，`scripts/archive/media612/build/duration-build.sh`，`scripts/archive/media612/build/seek-build.sh`。
 暂停模块SHA256：196b6bc375ab8ac88674a87389699b598e027bc34dd81efddeda6743fd3f99f5。
 跳转试播程序SHA256：7d9c53ca34e65cf85c2a35a74d546ed4f6c9fdcc6274c9c0d6ae8650904762de。
 证据：pause-boardtest、seek-boardtest。
@@ -65,7 +67,7 @@ Qt接入现状：板端Qt5.7.1有linuxfb平台插件，但现有启动器强制M
 
 Mali r8/6.12 和 Qt5.7.1 EGLFS 已上板运行，用户确认文字、卡片、移动动画正常；完整 quick-player 主界面使用隔离配置运行20秒退出0。现有 start-media.sh 仍为旧 GStreamer 管线，尚未替换或接通控制器。
 
-seek 试播客户端新增显式 HISTB_QT_OVERLAY=1：要求原framebuffer可见，保存原HIFB色键并启用黑色色键，允许Qt黑色背景透出VDEC/WIN；退出时恢复色键，恢复失败标记cleanup_failed以阻止下一会话。默认独立试播行为保留。板端程序另名container-overlay-play，不覆盖container-ui-play。scripts/media612/qt-overlay.qml提供黑底文字卡片和移动色块；run-gpu-window.sh qt-overlay同时运行Qt探针及20秒Main10/AC3，收集两端状态并恢复framebuffer/VT。
+seek 试播客户端新增显式 HISTB_QT_OVERLAY=1：要求原framebuffer可见，保存原HIFB色键并启用黑色色键，允许Qt黑色背景透出VDEC/WIN；退出时恢复色键，恢复失败标记cleanup_failed以阻止下一会话。默认独立试播行为保留。板端程序另名container-overlay-play，不覆盖container-ui-play。scripts/archive/media612/src/qt-overlay.qml提供黑底文字卡片和移动色块；run-gpu-window.sh qt-overlay同时运行Qt探针及20秒Main10/AC3，收集两端状态并恢复framebuffer/VT。
 
 首轮视频/音频退出0，Qt渲染1495帧且Mali识别正确，但探针退出3。保存的截图实际含文字卡片和色块，原因是旧nonblack()只检查(5,5)像素，而该点按场景设计为黑色。已修复为检查整图，单独交叉编译探针，旧板端探针备份为scene-probe-gpu.before-overlay-check。首轮失败记录保留，不能改记为通过；修复后另行复测。硬解图层不包含在framebuffer截图中，现场叠加确认仍需用户反馈。
 

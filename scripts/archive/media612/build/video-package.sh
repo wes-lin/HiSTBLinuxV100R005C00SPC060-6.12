@@ -1,7 +1,7 @@
 #!/bin/sh
 # Snapshot locally built video/audio experiment artifacts without deployment.
 set -eu
-sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
+sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../../.." && pwd)
 probe="$sdk/out/hi3798mv200_6.12/media-probe"
 build="$probe/kernel"
 stage=${1:-video}
@@ -159,7 +159,7 @@ Rebuild: HISTB_PROBE_BUILD_KERNEL=1 scripts/kernel612/tests/media-probe.sh audio
 Then run scripts/kernel612/tests/display-probe.sh for each desired media driver,
 build hisilicon/hi3798mv200-media.dtb in the probe kernel, run
 scripts/tests/kernel612-adsp-assembly-test.py, and snapshot with
-scripts/kernel612/tests/audio-package.sh.
+scripts/archive/media612/build/audio-package.sh.
 README
 fi
 python3 - "$target" <<'PY'

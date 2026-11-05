@@ -1,5 +1,7 @@
 # Linux 6.12 Mali / Qt bring-up (2026-10-30)
 
+> 2026-11-04归档说明：早期媒体验证源码和配套构建脚本已移至 `scripts/archive/media612/`；本文相关路径已更新，历史验证结论保持原样。
+
 当前为手动加载的实验分支，未接入生产启动服务。SDK Mali-450 r8p0-01rel0 与板端 libMali.so 版本匹配；旧内核播放器启动服务不能直接沿用。
 
 ## 镜像与恢复
@@ -38,7 +40,7 @@ v2 解绑成功，时钟计数归零；重绑失败。日志的直接原因是 f
 
 修复部署前执行正常 reboot 后，板端持续拒绝 SSH，仍可 ping；无法从网络确认是关机卡住还是启动服务问题。已请求断电重启，恢复后优先重播 Qt，再进行受控回归。音频/视频模块未设自动加载，新 GPU 内核下的 Main10/音频共存回归仍待完成。
 
-窗口测试脚本 `scripts/media612/run-gpu-window.sh` 记录并恢复 framebuffer 和原有 framebuffer VT 绑定。TF 自动读写挂载保护保持原状；重新进行媒体试播前仍须设置块设备只读并以 ro,noload 挂载。
+窗口测试脚本 `scripts/archive/media612/src/run-gpu-window.sh` 记录并恢复 framebuffer 和原有 framebuffer VT 绑定。TF 自动读写挂载保护保持原状；重新进行媒体试播前仍须设置块设备只读并以 ro,noload 挂载。
 
 ## 断电恢复后的 v4 回归
 

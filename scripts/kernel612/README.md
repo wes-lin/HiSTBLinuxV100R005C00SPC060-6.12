@@ -7,6 +7,9 @@ Makefile、SDK 文档及 Debian/HisiELEC 的调用入口已同步更新。
 
 | 工具 | 用途 |
 |---|---|
+| `platform.sh` | 构建当前6.12平台内核、媒体模块及GPU模块 |
+| `platform-gpu.sh`、`platform-firmware.py` | 构建GPU模块、收集平台固件 |
+| `platform-package.py` | 收集平台构建产物并打包镜像 |
 | `final-package.sh` | 收集已构建内核和 15 个媒体模块，生成 Debian 烧录快照；校验版本及符号依赖 |
 | `align-fip.py` | 将 FIP 的 BL33 按 2 MiB 对齐；当前 SDK 和 HisiELEC 打包流程使用 |
 | `extract-bl31.py` | 从已有 FIP 提取 BL31，供内核镜像打包使用 |
@@ -29,15 +32,19 @@ bash scripts/kernel612/build/patch.sh status
 |---|---|
 | `media-probe.sh` | 厂商 common/MMZ 编译审计，以及独立 physical/audio 内核试验 |
 | `display-probe.sh` | 显示、VDEC/VPSS、音频及 GPU 驱动试编译 |
-| `vdec-smoke-build.sh` | 构建原生 VDEC 短视频验证工具 |
-| `pcm-file-build.sh` | 构建 PCM 文件音频验证工具 |
-| `container-build.sh` | 构建早期容器解复用与播放工具，使用隔离的 Debian 9 FFmpeg 开发包 |
-| `sync-build.sh`、`duration-build.sh`、`seek-build.sh` | 分别构建同步、限时及跳转试验播放器 |
-| `video-package.sh`、`audio-package.sh` | 保存阶段性试验产物，不是当前 HisiELEC 安装入口 |
+这两个 probe 工具仍用于驱动编译审计、回归与准备构建产物，继续保留。
+宿主机单元测试位于 `scripts/tests/kernel612-*-test.py`。
 
-这些工具仍可供驱动回归及复现历史试验使用，不是 Kodi 的运行依赖。
-其中 probe 工具也用于生成后续构建所需的驱动产物，不能因归入测试目录就视作无用文件。
-宿主机单元测试继续位于 `scripts/tests/kernel612-*-test.py`，测试客户端源码继续位于 `scripts/media612/`。
+## 已归档的早期媒体试验
+
+2026-11-04：原 `scripts/media612/` 的19个文件，以及8个早期播放器构建/阶段打包脚本，
+统一移动至 [scripts/archive/media612](../archive/media612/README.md)。
+
+- `src/`：原生解码、音频、容器播放器、Qt/GPU窗口验证源码和板端辅助文件。
+- `build/`：VDEC/PCM/container/sync/duration/seek构建，以及video/audio阶段快照打包。
+
+归档内容退出日常构建维护；正式SDK、Debian及HisiELEC构建不调用该目录。
+旧路径不保留兼容包装，文档复现命令及归档脚本的路径已同步调整。
 
 ## 启动文件：`runtime/`
 
