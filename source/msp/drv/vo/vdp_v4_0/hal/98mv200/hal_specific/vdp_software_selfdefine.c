@@ -15,15 +15,22 @@
 #include "vdp_hal_intf.h"
 #define DHD_YUV_TO_HDMI 0
 
-#define MEMCOPY_VDP(a,b,c)  do {\
-        HI_ULONG uLongRegaddrDest = 0;\
-        HI_ULONG uLongstRegaddrSrc = 0;\
-        \
-        uLongRegaddrDest = (HI_ULONG)(a);\
-        uLongstRegaddrSrc = (HI_ULONG)(b);\
-        \
-        memcpy((HI_U32*)uLongRegaddrDest, (HI_U32*)uLongstRegaddrSrc, c);\
-    }while(0)
+/* Both the VDP registers and the MMZ backup can use Device mappings.
+ * memcpy may issue unaligned or wide accesses on ARM64, which fault on
+ * these mappings. All callers copy whole, aligned 32-bit registers.
+ * Use the HAL accessors for both sides so save and restore keep that width.
+ */
+static HI_VOID MEMCOPY_VDP(HI_VOID *pDst, const HI_VOID *pSrc, HI_U32 u32Bytes)
+{
+    HI_ULONG ulDst = (HI_ULONG)pDst;
+    HI_ULONG ulSrc = (HI_ULONG)pSrc;
+    HI_U32 u32Offset;
+
+    for (u32Offset = 0; u32Offset < u32Bytes; u32Offset += sizeof(HI_U32))
+    {
+        VDP_RegWrite(ulDst + u32Offset, VDP_RegRead(ulSrc + u32Offset));
+    }
+}
 
 
 extern  volatile S_VDP_REGS_TYPE *pVdpReg;

@@ -32,11 +32,17 @@ if [ "${HISIELEC_KERNEL_WIFI:-0}" = 1 ]; then
     "$source/scripts/config" --file "$kernel/.config" \
         --module USB_XHCI_HCD --module USB_XHCI_PLATFORM --module USB_XHCI_HI3798MV200
 fi
+# Production builds exclude temporary suspend/USB diagnostics.
+if [ "${HISIELEC_KERNEL_DEBUG:-0}" = 0 ]; then
+    "$source/scripts/config" --file "$kernel/.config" \
+        --disable PM_DEBUG --disable PM_ADVANCED_DEBUG --disable PM_SLEEP_DEBUG \
+        --disable DYNAMIC_DEBUG --disable DYNAMIC_DEBUG_CORE --disable USB_MON
+fi
 make -C "$source" O="$kernel" ARCH=arm64 CROSS_COMPILE="$cross" olddefconfig
 make -C "$source" O="$kernel" ARCH=arm64 CROSS_COMPILE="$cross" \
     -j"${JOBS:-4}" Image modules dtbs "hisilicon/$dtb"
 # Preserve the base Debian USB/network changes and add only the proven GPU
-# nodes. This DT also reserves 192 MiB MMZ for the 1080p prototype.
+# nodes. This DT also reserves 256 MiB MMZ for the UHD decode path.
 cp "$kernel/arch/arm64/boot/dts/hisilicon/$dtb" "$probe/hi3798mv200-hisielec.dtb"
 for driver in common pdm pq hdmi vo tde hifb vfmw vpss vdec adsp aiao adec; do
     symbols=""

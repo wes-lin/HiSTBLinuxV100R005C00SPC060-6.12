@@ -48,7 +48,8 @@ for driver in ['common', 'pdm', 'pq', 'hdmi', 'vo', 'tde', 'hifb', 'vfmw', 'vpss
         shutil.copy2(module, modules / module.name)
 assert len(list(modules.glob('*.ko'))) == 15
 in_tree = out / 'in-tree'
-for module in kernel.rglob('*.ko'):
+for entry in (kernel / 'modules.order').read_text().splitlines():
+    module = kernel / Path(entry).with_suffix('.ko')
     destination = in_tree / module.relative_to(kernel)
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(module, destination)
@@ -58,7 +59,7 @@ for name in ['modules.builtin', 'modules.builtin.modinfo', 'modules.order']:
 for name, source in [('kernel.config', kernel / '.config'), ('System.map', kernel / 'System.map'),
                      ('hi3798mv200-hisielec.dtb', probe / 'hi3798mv200-hisielec.dtb')]:
     shutil.copy2(source, out / name)
-metadata = {'release': release, 'status': 'built-not-board-tested', 'mmz_mib': 192,
+metadata = {'release': release, 'status': 'built-not-board-tested', 'mmz_mib': int(subprocess.check_output(['fdtget', '-t', 'x', str(probe / 'hi3798mv200-hisielec.dtb'), '/reserved-memory/mmz-pool', 'size'], text=True).split()[-1], 16) // (1024 * 1024),
             'gpu': 'Mali-450 DT + external modules', 'input': 'evdev built-in, uinput/RC modules',
             'base': 'Debian 12 current media-probe kernel configuration',
             'limitations': ['HDR deferred', 'no automatic flashing', 'new kernel requires matching media modules']}

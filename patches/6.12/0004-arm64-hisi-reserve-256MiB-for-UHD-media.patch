@@ -1,0 +1,25 @@
+diff --git a/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-gpu.dts b/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-gpu.dts
+index cb2cb2da1..e632ffb7d 100644
+--- a/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-gpu.dts
++++ b/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-gpu.dts
+@@ -1,5 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* GPU experiment inherits the verified 192 MiB media pool. */
++/* Mali platform with the 256 MiB UHD media pool. */
+ #include "hi3798mv200-media-hevc.dts"
+ 
+ &crg {
+diff --git a/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-hevc.dts b/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-hevc.dts
+index 3c3fe9d04..1c7a62386 100644
+--- a/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-hevc.dts
++++ b/arch/arm64/boot/dts/hisilicon/hi3798mv200-media-hevc.dts
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* Isolated HEVC memory-capacity experiment; retain the 128 MiB baseline. */
++/* HEVC/UHD media pool; retain the separate 128 MiB baseline DTS. */
+ #include "hi3798mv200-media.dts"
+ 
+ &mmz_pool {
+-	size = <0 0x0c000000>;
++	size = <0 0x10000000>;
+ };
