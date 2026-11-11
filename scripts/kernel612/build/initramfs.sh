@@ -16,8 +16,9 @@
 set -euo pipefail
 
 SDK_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
-OUT_DIR="${SDK_DIR}/out/hi3798mv200_6.12"
-BB="${OUT_DIR}/initramfs-build/busybox-1_26_2/busybox"
+OUT_DIR="${HISTB_INITRAMFS_OUT:-${SDK_DIR}/out/hi3798mv200_6.12}"
+mkdir -p "$OUT_DIR"
+BB="${HISTB_INITRAMFS_BUSYBOX:-${SDK_DIR}/out/hi3798mv200_6.12/initramfs-build/busybox-1_26_2/busybox}"
 KERNEL_BUILD="${SDK_DIR}/source/kernel/linux-6.12.y/.build"
 GEN_INIT_CPIO="${KERNEL_BUILD}/usr/gen_init_cpio"
 CPIO_GZ="${OUT_DIR}/initramfs.cpio.gz"

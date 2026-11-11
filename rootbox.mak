@@ -129,11 +129,11 @@ else
 endif ####ifeq ($(CFG_HI_LOADER_APPLOADER),y)
 endif
 ifeq ($(CFG_HI_ROOTFS_STRIP), y)
-	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ | xargs $(STRIP) 2> /dev/null
-	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ | xargs $(STRIP) -R .note -R .comment 2> /dev/null
+	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ ! -path '*/usr/sbin/histb-mbr-grow' ! -path '*/usr/sbin/resize2fs' | xargs $(STRIP) 2> /dev/null
+	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ ! -path '*/usr/sbin/histb-mbr-grow' ! -path '*/usr/sbin/resize2fs' | xargs $(STRIP) -R .note -R .comment 2> /dev/null
 ifeq ($(HI_USER_SPACE_LIB64),y)
-	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ | xargs $(CFG_HI_AARCH64_TOOLCHAINS_NAME)-strip 2> /dev/null
-	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ | xargs $(CFG_HI_AARCH64_TOOLCHAINS_NAME)-strip -R .note -R .comment 2> /dev/null
+	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ ! -path '*/usr/sbin/histb-mbr-grow' ! -path '*/usr/sbin/resize2fs' | xargs $(CFG_HI_AARCH64_TOOLCHAINS_NAME)-strip 2> /dev/null
+	-$(AT)find $(HI_ROOTBOX_DIR)/bin/ $(HI_ROOTBOX_DIR)/lib/ $(HI_ROOTBOX_DIR)/sbin/ $(HI_ROOTBOX_DIR)/usr/ ! -path '*/usr/sbin/histb-mbr-grow' ! -path '*/usr/sbin/resize2fs' | xargs $(CFG_HI_AARCH64_TOOLCHAINS_NAME)-strip -R .note -R .comment 2> /dev/null
 endif
 endif
 ifeq ($(CFG_HI_LOADER_APPLOADER),y)

@@ -23,9 +23,48 @@ extern void uart_early_put_hex(int hex);
 
 /******************************************************************************/
 
+/* Hi3798MV200 VDP layout: hal/98mv200/inc/vdp_reg.h and vdp_define.h.
+ * Stop firmware scanout before Linux can reuse its buffers. Keep the display
+ * channels and HDMI clocks running; only clear the layer surface_en bits.
+ * Use MMIO here rather than product-library state (logo may be disabled).
+ */
+static void stop_boot_logo(void)
+{
+	unsigned int bank, layer, changed = 0;
+	unsigned long ctrl;
+	u32 value;
+	static const unsigned long first[] = { 0xf8cc0800, 0xf8cc7000 };
+	static const unsigned int stride[] = { 0x800, 0x200 };
+	static const unsigned int count[] = { 7, 6 };
+
+	if (get_chipid() != _HI3798M_V200)
+		return;
+
+	for (bank = 0; bank < 2; bank++) {
+		for (layer = 0; layer < count[bank]; layer++) {
+			ctrl = first[bank] + layer * stride[bank];
+			value = readl(ctrl);
+			if (!(value & (1U << 31)))
+				continue;
+			writel(value & ~(1U << 31), ctrl);
+			/* Vn_UPD/Gn_UPD.regup latches the disable at a frame boundary. */
+			writel(readl(ctrl + 4) | 1U, ctrl + 4);
+			readl(ctrl + 4);
+			changed = 1;
+		}
+	}
+	if (changed) {
+		/* Allow two frames even at 24 Hz before memory ownership changes. */
+		udelay(100000);
+		printf("Boot logo layers disabled before Linux\n");
+	}
+}
+
 int cleanup_before_linux(void)
 {
 	unsigned int i;
+
+	stop_boot_logo();
 
 	/*
 	 * this function is called just before we call linux

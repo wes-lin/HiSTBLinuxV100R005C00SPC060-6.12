@@ -189,7 +189,7 @@ static void hi_mci_set_cclk(struct himci_host *host, unsigned int cclk)
 	HIMCI_ASSERT(host);
 	HIMCI_ASSERT(cclk);
 
-	srcclk = himci_get_clock();
+	srcclk = host->mmc.sd_only ? 25000000 : himci_get_clock();
 
 	/*set card clk divider value, clk_divider = Fmmcclk/(Fmmc_cclk * 2) */
 	reg_value = 0;
@@ -200,6 +200,10 @@ static void hi_mci_set_cclk(struct himci_host *host, unsigned int cclk)
 		if (reg_value > 0xFF)
 			reg_value = 0xFF;
 	}
+	if (host->mmc.sd_only && cclk > 400000)
+		printf("TF clock: requested=%u source=%u divider=%u actual=%u Hz\n",
+			cclk, srcclk, reg_value,
+			reg_value ? srcclk / (2 * reg_value) : srcclk);
 	himci_writel(reg_value, host->base + MCI_CLKDIV);
 
 	cmd_reg.cmd_arg = himci_readl(host->base + MCI_CMD);
@@ -737,6 +741,16 @@ static int hi_mci_request(struct mmc *mmc, struct mmc_cmd *cmd,
 	ret = hi_mci_wait_card_complete(host);
 
 request_end:
+	/* Keep initialization/errors visible without flooding large FAT reads. */
+	if (mmc->sd_only && (ret || (cmd->cmdidx != 55 && cmd->cmdidx != 41 &&
+		cmd->cmdidx != 16 && cmd->cmdidx != 17 && cmd->cmdidx != 18 &&
+		cmd->cmdidx != 12 && cmd->cmdidx != 13)))
+		printf("TF cmd%u arg=%08x ret=%d resp0=%08x irq=%08x status=%08x clkdiv=%08x clkena=%08x\n",
+			cmd->cmdidx, cmd->cmdarg, ret, cmd->response[0],
+			himci_readl(host->base + MCI_RINTSTS),
+			himci_readl(host->base + MCI_STATUS),
+			himci_readl(host->base + MCI_CLKDIV),
+			himci_readl(host->base + MCI_CLKENA));
 	if (data) {
 		if (data->flags & MMC_DATA_READ) {
 			if((uint32_t)data->dest&(ARCH_DMA_MINALIGN-1))
@@ -760,7 +774,8 @@ static void hi_mci_set_ios(struct mmc *mmc)
 
 	if (mmc->clock) {
 		hi_mci_control_cclk(host, DISABLE);
-		himci_set_timing(mmc->timing);
+		if (!mmc->sd_only)
+			himci_set_timing(mmc->timing);
 		hi_mci_set_cclk(host, mmc->clock);
 		hi_mci_control_cclk(host, ENABLE);
 	} else {
@@ -863,14 +878,39 @@ static int hi_mci_execute_tuning(struct mmc *mmc, unsigned int datastrobe)
 	return 0;
 }
 
+#ifdef CONFIG_HI3798MV200_TF
+#include "himciv300_hi3798mv200_sd.c"
+#endif
+
 static int hi_mci_init(struct mmc *mmc)
 {
 	struct himci_host *host = mmc->priv;
 
 	HIMCI_DEBUG_FUN("Function Call");
 
-	hi_mci_sys_init();
+	if (mmc->sd_only) {
+#ifdef CONFIG_HI3798MV200_TF
+		printf("TF diag v7: before init CRG=%08x LDO=%08x CDETECT=%08x\n",
+			himci_readl(HI_MCI_SD_CRG), himci_readl(HI_MCI_SD_LDO),
+			himci_readl(host->base + MCI_CDETECT));
+		hi_mci_sd_sys_init();
+		printf("TF diag v7: after init CRG=%08x LDO=%08x VERID=%08x CDETECT=%08x\n",
+			himci_readl(HI_MCI_SD_CRG), himci_readl(HI_MCI_SD_LDO),
+			himci_readl(host->base + MCI_VERID),
+			himci_readl(host->base + MCI_CDETECT));
+		if (himci_readl(host->base + MCI_CDETECT) & 1) {
+			printf("TF diag v7: card detect reports absent; stopping before CMD0\n");
+			return -ENODEV;
+		}
+#endif
+	} else {
+		hi_mci_sys_init();
+	}
 	hi_mci_init_card(host);
+	if (mmc->sd_only) {
+		himci_writel(POWER_ON, host->base + MCI_PWREN);
+		mdelay(20);
+	}
 
 	return 0;
 }
@@ -959,11 +999,49 @@ static int hi_mci_initialize(bd_t * bis)
 	return 0;
 }
 
+#ifdef CONFIG_HI3798MV200_TF
+static int hi_mci_sd_register(void)
+{
+	struct himci_host *host = malloc(sizeof(*host));
+	struct mmc *mmc;
+
+	if (!host)
+		return -ENOMEM;
+	memset(host, 0, sizeof(*host));
+	host->base = HI_MCI_SD_BASE;
+	/* Requests are synchronous; the existing DMA ring is shared serially. */
+	host->dma_des = hi_dma_des;
+	mmc = &host->mmc;
+	mmc->priv = host;
+	mmc->sd_only = 1;
+	snprintf(mmc->name, sizeof(mmc->name), "hi3798mv200 TF");
+	mmc->send_cmd = hi_mci_request;
+	mmc->set_ios = hi_mci_set_ios;
+	mmc->init = hi_mci_init;
+	mmc->host_caps = MMC_MODE_4BIT;
+	mmc->voltages = MMC_VDD_32_33 | MMC_VDD_33_34;
+	mmc->f_min = 400000;
+	mmc->f_max = 25000000;
+	mmc_register(mmc);
+	add_shutdown(hi_mci_sd_shutdown);
+	return 0;
+}
+#endif
+
 int board_mmc_init(bd_t * bis)
 {
 	HIMCI_DEBUG_FUN("Function Call");
 
-	return hi_mci_initialize(bis);
+	int ret = hi_mci_initialize(bis);
+
+#ifdef CONFIG_HI3798MV200_TF
+	if (!ret && get_chipid() == _HI3798M_V200) {
+		/* Registration is lazy: no TF register writes until mmc_init(1). */
+		if (hi_mci_sd_register())
+			printf("TF socket registration failed; eMMC remains available.\n");
+	}
+#endif
+	return ret;
 }
 
 extern int mmc_send_ext_csd(struct mmc *mmc, char *ext_csd);

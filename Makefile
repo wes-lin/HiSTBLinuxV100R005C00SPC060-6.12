@@ -495,7 +495,7 @@ ROOTBOX_SIZE := $(word 1,$(shell du -sh $(HI_ROOTBOX_DIR) 2>/dev/null))
 
 extfs:
 	$(AT)echo -e "Attention:\n\trootbox size must be less than $(EMMC_SIZE_STR), rootbox size is $(ROOTBOX_SIZE).\n"
-	$(MKEXT4FS) -l $(EMMC_SIZE_STR) -s $(HI_IMAGE_DIR)/rootfs_$(EMMC_SIZE_STR).ext4 $(HI_ROOTBOX_DIR)
+	$(MKEXT4FS) -L SYSTEM -l $(EMMC_SIZE_STR) -s $(HI_IMAGE_DIR)/rootfs_$(EMMC_SIZE_STR).ext4 $(HI_ROOTBOX_DIR)
 	python3 $(ROOTFS_SRC_DIR)/scripts/check_sparse_ext4.py $(HI_IMAGE_DIR)/rootfs_$(EMMC_SIZE_STR).ext4
 ifeq ($(CFG_HI_EMMC_SUPPORT),y)
 	$(AT)test -d $(HI_EMMC_IMAGE_DIR) || mkdir -p $(HI_EMMC_IMAGE_DIR)

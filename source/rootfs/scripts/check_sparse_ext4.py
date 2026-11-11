@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Structural gate for the Android-sparse ext4 images made by make_ext4fs.
 
-HiSTBLinuxV100R005C00SPC060-2 ships an ``extfs`` rule that calls
+HiSTBLinuxV100R005C00SPC060-4.4 ships an ``extfs`` rule that calls
 ``$(ROOTFS_SRC_DIR)/scripts/check_sparse_ext4.py``, but that file is not part
 of the release tree.  This checker is the port-owned equivalent: it verifies
 the sparse header, every chunk header and that the chunk block/size totals

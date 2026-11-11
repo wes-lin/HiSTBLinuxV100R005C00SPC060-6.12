@@ -33,6 +33,8 @@
 #include <div64.h>
 #include <asm/cpu_info.h>
 #define MMC_RW_STEP_BLKS 0xFFFF /* 0xFFFF is the max blocks of CMD23 */
+/* TF: 64 KiB transactions have passed on-board file/CRC verification. */
+#define SD_RW_STEP_BLKS 128
 #define CAPS_NO_MASK 0xffffffff
 
 static struct list_head mmc_devices;
@@ -441,6 +443,7 @@ static ulong mmc_mbread(int dev_num, ulong start, lbaint_t blkcnt, void *dst)
 	int err;
 	int stoperr = 0;
 	u32 total;
+	s32 max_step;
 	s32 cnt;
 	int timeout = 1000;
 	char *databuf = dst;
@@ -459,13 +462,14 @@ static ulong mmc_mbread(int dev_num, ulong start, lbaint_t blkcnt, void *dst)
 		return err;
 	}
 
+	max_step = mmc->sd_only ? SD_RW_STEP_BLKS : MMC_RW_STEP_BLKS;
 	cnt = blkcnt;
 	total = 0;
 	while (cnt > 0) {
 		u32 step;
-		if (cnt > MMC_RW_STEP_BLKS) {
-			step = MMC_RW_STEP_BLKS;
-			cnt -= MMC_RW_STEP_BLKS;
+		if (cnt > max_step) {
+			step = max_step;
+			cnt -= max_step;
 		} else {
 			step = cnt;
 			cnt = 0;
@@ -885,7 +889,7 @@ int sd_change_freq(struct mmc *mmc)
 	timeout = 3;
 
 retry_scr:
-	data.dest = (char *)&scr;
+	data.dest = (char *)scr;
 	data.blocksize = 8;
 	data.blocks = 1;
 	data.flags = MMC_DATA_READ;
@@ -917,6 +921,12 @@ retry_scr:
 			break;
 	}
 
+	/* Keep sockets capped at 25 MHz in the default SD speed mode. */
+	if (mmc->scr[0] & SD_DATA_4BIT)
+		mmc->card_caps |= MMC_MODE_4BIT;
+	if (!(mmc->host_caps & MMC_MODE_HS))
+		return 0;
+
 	/* Version 1.0 doesn't support switching */
 	if (mmc->version == SD_VERSION_1_0)
 		return 0;
@@ -924,7 +934,7 @@ retry_scr:
 	timeout = 4;
 	while (timeout--) {
 		err = sd_switch(mmc, SD_SWITCH_CHECK, 0, 1,
-				(u8 *)&switch_status);
+				(u8 *)switch_status);
 
 		if (err)
 			return err;
@@ -941,7 +951,7 @@ retry_scr:
 	if (!(__be32_to_cpu(switch_status[3]) & SD_HIGHSPEED_SUPPORTED))
 		return 0;
 
-	err = sd_switch(mmc, SD_SWITCH_SWITCH, 0, 1, (u8 *)&switch_status);
+	err = sd_switch(mmc, SD_SWITCH_SWITCH, 0, 1, (u8 *)switch_status);
 
 	if (err)
 		return err;
@@ -1255,6 +1265,9 @@ SwitchDDR50:
 		else
 			mmc->tran_speed = 25000000;
 
+		/* Apply the negotiated SD rate; otherwise CLKDIV stays at probe speed. */
+		mmc_set_clock(mmc, mmc->tran_speed);
+
 	} else if (mmc->card_caps & MMC_MODE_HS200) {
 		int idx;
 		static unsigned ext_csd_bits[] = {
@@ -1510,7 +1523,12 @@ block_dev_desc_t *mmc_get_dev(int dev)
 {
 	struct mmc *mmc = find_mmc_device(dev);
 
-	return mmc ? &mmc->block_dev : NULL;
+	if (!mmc || mmc_init(mmc))
+		return NULL;
+
+	/* Filesystem users need the partition type, unlike raw MMC commands. */
+	init_part(&mmc->block_dev);
+	return &mmc->block_dev;
 }
 
 int mmc_init(struct mmc *mmc)
@@ -1522,8 +1540,11 @@ int mmc_init(struct mmc *mmc)
 
 	err = mmc->init(mmc);
 
-	if (err)
+	if (err) {
+		if (mmc->sd_only)
+			printf("TF init failed: %d at line %d\n", err, __LINE__);
 		return err;
+	}
 
 	mmc_set_bus_width(mmc, 1);
 	mmc_set_clock(mmc, 1);
@@ -1531,33 +1552,39 @@ int mmc_init(struct mmc *mmc)
 	/* Reset the Card */
 	err = mmc_go_idle(mmc);
 
-	if (err)
+	if (err) {
+		if (mmc->sd_only)
+			printf("TF init failed: %d at line %d\n", err, __LINE__);
 		return err;
-
-#if !defined(CONFIG_ARCH_HI3798MV2X) && !defined(CONFIG_ARCH_HI3796MV2X) && !defined(CONFIG_ARCH_HI3798MV310)
-	/* Test for SD version 2 */
-	err = mmc_send_if_cond(mmc);
-
-	/* Now try to get the SD card's operating condition */
-	err = sd_send_op_cond(mmc);
-
-	/* If the command timed out, we check for an MMC card */
-	if (err == TIMEOUT) {
-#endif
-		err = mmc_send_op_cond(mmc);
-
-		if (err) {
-			/*
-			printf("Card did not respond to voltage select!\n");
-			*/
-			return UNUSABLE_ERR;
-		}
-#if !defined(CONFIG_ARCH_HI3798MV2X) && !defined(CONFIG_ARCH_HI3796MV2X) && !defined(CONFIG_ARCH_HI3798MV310)
 	}
+
+#if defined(CONFIG_ARCH_HI3798MV2X) || defined(CONFIG_ARCH_HI3796MV2X) || defined(CONFIG_ARCH_HI3798MV310)
+	if (!mmc->sd_only) {
+		err = mmc_send_op_cond(mmc);
+		if (err)
+			return UNUSABLE_ERR;
+	} else
 #endif
+	{
+		/* CMD8 may time out for SD 1.x; ACMD41 performs identification. */
+		err = mmc_send_if_cond(mmc);
+		if (mmc->sd_only)
+			printf("TF CMD8 result=%d (SD 1.x may time out)\n", err);
+		err = sd_send_op_cond(mmc);
+		if (mmc->sd_only)
+			printf("TF ACMD41 result=%d\n", err);
+		/* A dedicated SD socket must never fall back to eMMC CMD1. */
+		if (err == TIMEOUT && !mmc->sd_only)
+			err = mmc_send_op_cond(mmc);
+		if (err)
+			return err;
+	}
 	err = mmc_startup(mmc);
-	if (err)
+	if (err) {
+		if (mmc->sd_only)
+			printf("TF init failed: %d at line %d\n", err, __LINE__);
 		return err;
+	}
 
 	mmc->is_init++;
 	return 0;
@@ -1585,11 +1612,11 @@ void print_mmc_devices(char separator)
 int mmc_initialize(bd_t *bis)
 {
 	static int init = 0;
-	INIT_LIST_HEAD (&mmc_devices);
-	cur_dev_num = 0;
-
 	if (init)
 		return 0;
+
+	INIT_LIST_HEAD (&mmc_devices);
+	cur_dev_num = 0;
 	init++;
 
 	return board_mmc_init(bis);

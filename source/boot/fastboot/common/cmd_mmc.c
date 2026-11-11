@@ -127,6 +127,7 @@ static void print_mmcinfo(struct mmc *mmc)
 int do_mmcinfo (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 {
 	struct mmc *mmc;
+	int err;
 	int dev_num;
 
 	if (argc < 2)
@@ -137,8 +138,11 @@ int do_mmcinfo (cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 	mmc = find_mmc_device(dev_num);
 
 	if (mmc) {
-		mmc_init(mmc);
-
+		err = mmc_init(mmc);
+		if (err) {
+			printf("mmcinfo: device %d init failed: %d\n", dev_num, err);
+			return 1;
+		}
 		print_mmcinfo(mmc);
 	}
 	return 0;
@@ -165,9 +169,9 @@ int do_mmcops(cmd_tbl_t *cmdtp, int flag, int argc, char *argv[])
 				return 1;
 
 			mmc->is_init = 0;
-			mmc_init(mmc);
-
-			return 0;
+			rc = mmc_init(mmc);
+			printf("mmc rescan %d: init result %d\n", dev, rc);
+			return rc ? 1 : 0;
 		} else if (strncmp(argv[1], "reg", sizeof("reg")) == 0) {
 			int dev = simple_strtoul(argv[2], NULL, 10);
 			print_mmc_reg(dev, 1);

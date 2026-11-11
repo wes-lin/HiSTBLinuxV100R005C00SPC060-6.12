@@ -5,13 +5,26 @@ BB=/bin/busybox
 NEWROOT=/newroot
 ROOTDEV=/dev/mmcblk0p7
 
+# Keep eMMC as the default; explicit root= selects the matching system.
+select_root_device()
+{
+    selected=/dev/mmcblk0p7
+    for arg in "$@"; do
+        case "$arg" in root=*) selected=${arg#root=} ;; esac
+    done
+    case "$selected" in
+        /dev/*) printf '%s\n' "$selected" ;;
+        *) return 1 ;;
+    esac
+}
+
 $BB --install -s /bin
 
 rescue()
 {
     echo
     echo "Boot stopped: $*"
-    echo "Rescue shell; eMMC root, if mounted, is at $NEWROOT."
+    echo "Rescue shell; selected root $ROOTDEV, if mounted, is at $NEWROOT."
     echo "Exit the shell to open another rescue shell."
     while :; do
         $BB setsid $BB cttyhack /bin/sh
@@ -28,7 +41,9 @@ $BB mount -t tmpfs -o mode=0755 tmpfs /run || rescue 'cannot mount /run'
 $BB mount -t tmpfs -o mode=1777 tmpfs /tmp
 
 echo
-echo 'Hi3798MV200 Linux 6.12 - Debian eMMC boot'
+ROOTDEV=$(select_root_device $($BB cat /proc/cmdline)) ||
+    rescue 'unsupported root=; use an explicit /dev/... block device'
+echo "Hi3798MV200 Linux 6.12 - Debian root: $ROOTDEV"
 $BB uname -a
 $BB cat /proc/cmdline
 echo 'Type rescue and Enter within 1 second to stay in initramfs.'

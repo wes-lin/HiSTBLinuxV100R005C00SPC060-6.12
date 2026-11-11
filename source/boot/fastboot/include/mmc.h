@@ -370,6 +370,8 @@ struct mmc {
 	int (*init)(struct mmc *mmc);
 	void	(*prepare_hs400_tuning)(struct mmc *mmc);
 	int	(*execute_tuning)(struct mmc *mmc, unsigned int datastrobe);
+	/* Appended to preserve field offsets used by SDK product libraries. */
+	int sd_only;
 };
 
 struct emmc_dev {

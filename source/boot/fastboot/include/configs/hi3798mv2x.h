@@ -405,12 +405,18 @@ Addr
 #  define CONFIG_MMC_RESET_LOW_TIMEOUT        10
 #  define CONFIG_MMC_RESET_HIGH_TIMEROUT      300
 #  define CONFIG_GENERIC_MMC
+#  ifndef CONFIG_HI3798MV2X_FPGA
+/* Runtime chip check restricts the extra socket to MV200. */
+#    define CONFIG_HI3798MV200_TF
+#  endif
 #endif /* CONFIG_HIMCI_V300 */
 
 #ifdef CONFIG_GENERIC_MMC
 /* env in flash instead of CFG_ENV_IS_NOWHERE */
 #  define CONFIG_ENV_IS_IN_EMMC               1
 #  define CONFIG_CMD_MMC
+/* Expose MMC to get_dev(), used by FAT and partition commands. */
+#  define CONFIG_MMC
 #  define CONFIG_EXT4
 #  define CONFIG_EXT4_SPARSE
 #endif /* CONFIG_GENERIC_MMC */

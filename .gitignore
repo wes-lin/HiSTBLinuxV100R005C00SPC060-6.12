@@ -28,3 +28,7 @@ sample/qt-player/build/
 sample/qt-player/dist/
 sample/qt-player/.qmake.stash
 sample/qt-player/
+
+# Generated boot environment and resize-helper build output
+/bootargs.bin
+/scripts/kernel612/runtime/build-out/
