@@ -8,7 +8,7 @@ the sparse header, every chunk header and that the chunk block/size totals
 describe exactly one complete image.
 
 It deliberately does not expand the image.  The port normalizes and fsck's the
-expanded filesystem in port/normalize-rootfs-image.sh, which is the real
+expanded filesystem in port/images/normalize-rootfs-image.sh, which is the real
 filesystem gate.
 """
 

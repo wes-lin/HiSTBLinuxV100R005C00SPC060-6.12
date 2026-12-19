@@ -142,10 +142,10 @@ def write_image_file(image: Path, path: str, content: str, mode: int = 0o100644)
         inode = existing_inode(image, path)
         if inode is None:
             die(f"failed to create {path} in {image}")
-        debugfs(image, f"sif {inode} mode {mode:o}", write=True)
-        debugfs(image, f"sif {inode} uid 0", write=True)
-        debugfs(image, f"sif {inode} gid 0", write=True)
-        debugfs(image, f"sif {inode} links_count 1", write=True)
+        debugfs(image, f"sif <{inode}> mode 0{mode:o}", write=True)
+        debugfs(image, f"sif <{inode}> uid 0", write=True)
+        debugfs(image, f"sif <{inode}> gid 0", write=True)
+        debugfs(image, f"sif <{inode}> links_count 1", write=True)
     finally:
         os.unlink(temp_name)
 
@@ -383,6 +383,9 @@ def main() -> None:
     parser.add_argument("--fit-rootfs", action="store_true",
                         help="end the image exactly at the root filesystem; copy "
                              "the rootfs with label SYSTEM and let it grow on first boot")
+    parser.add_argument("--no-digest", action="store_true",
+                        help="skip the whole-image SHA-256; the caller verifies the "
+                             "image itself (used for multi-gigabyte ROM payloads)")
     args = parser.parse_args()
 
     fat_mkfs = mkfs_fat_tool()
@@ -429,13 +432,26 @@ def main() -> None:
         run([fat_mkfs, "-F", "32", "-n", args.label, p1])
         fat32_put_file(p1, args.kernel, "HIKERNEL.BIN")
 
-        print(f"preparing ext4 root partition ({p2_size} bytes)")
-        shutil.copy2(args.rootfs, p2)
-        run([tool_path("tune2fs"), "-L", "SYSTEM", p2])
+        with args.rootfs.open("rb") as root:
+            root.seek(1024 + 120)
+            label = root.read(16).rstrip(b"\0")
         uuid = None
-        if args.fit_rootfs:
-            print("fit-rootfs: rootfs copied with label SYSTEM; grown on first boot")
+        if args.fit_rootfs and label == b"SYSTEM":
+            # p2 is exactly the caller's rootfs, so it can be streamed straight
+            # into the image.  Staging a multi-gigabyte ROM rootfs in a temp
+            # copy first would write the same payload twice.
+            print("fit-rootfs: rootfs label SYSTEM; streamed straight into the image")
+        elif args.fit_rootfs:
+            # Standalone callers may hand over a differently labelled rootfs;
+            # that rare case keeps the staged copy so tune2fs can fix it.
+            print("fit-rootfs: rewriting rootfs label to SYSTEM")
+            shutil.copy2(args.rootfs, p2)
+            run([tool_path("tune2fs"), "-L", "SYSTEM", p2])
         else:
+            print(f"preparing ext4 root partition ({p2_size} bytes)")
+            shutil.copy2(args.rootfs, p2)
+            if label != b"SYSTEM":
+                run([tool_path("tune2fs"), "-L", "SYSTEM", p2])
             resize_ext4(p2, p2_size)
             uuid = tune_uuid(p2)
             patch_rootfs(p2, uuid)
@@ -448,18 +464,32 @@ def main() -> None:
         with args.output.open("r+b") as dst, p1.open("rb") as src:
             dst.seek(p1_start * SECTOR)
             shutil.copyfileobj(src, dst)
-        with args.output.open("r+b") as dst, p2.open("rb") as src:
+        # --fit-rootfs leaves p2 unwritten on purpose: p2 starts exactly where
+        # the caller's rootfs starts in the output, so one sequential copy is
+        # the whole payload.  Staging it through a temp file would double the
+        # writes for a multi-gigabyte ROM image.
+        root_source = p2 if p2.exists() else args.rootfs
+        with args.output.open("r+b") as dst, root_source.open("rb") as src:
             dst.seek(p2_start * SECTOR)
             shutil.copyfileobj(src, dst)
 
-    digest = sha256(args.output)
-    checksum = args.output.with_name(args.output.name + ".sha256")
-    checksum.write_text(f"{digest}  {args.output.name}\n", encoding="utf-8")
+    if args.no_digest:
+        # Multi-gigabyte ROM payloads: the packaging step writes SHA256SUMS
+        # anyway, so hashing the just-written image here would read it twice.
+        digest = None
+        checksum = None
+    else:
+        digest = sha256(args.output)
+        checksum = args.output.with_name(args.output.name + ".sha256")
+        checksum.write_text(f"{digest}  {args.output.name}\n", encoding="utf-8")
     print()
     print("image :", args.output)
     print("size  :", args.output.stat().st_size)
-    print("sha256:", digest)
-    print("sha256 file:", checksum)
+    if digest:
+        print("sha256:", digest)
+        print("sha256 file:", checksum)
+    else:
+        print("sha256: skipped (--no-digest; see the release SHA256SUMS)")
     if uuid:
         print("rootfs UUID:", uuid)
     print()

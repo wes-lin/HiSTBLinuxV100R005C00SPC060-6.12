@@ -9,6 +9,9 @@
 * main\1    20091217    sdk      NULL      Create this file.
 ***********************************************************************************/
 
+#ifdef CONFIG_COMPAT
+#include <linux/compat.h>
+#endif
 #include <linux/seq_file.h>
 #include "hi_type.h"
 #include "hi_debug.h"

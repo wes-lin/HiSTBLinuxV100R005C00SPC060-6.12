@@ -1,0 +1,4 @@
+# Compatibility entry: build selection lives in histb-workspace.
+SDK_DIR := $(realpath $(dir $(lastword $(MAKEFILE_LIST))))
+WORKSPACE_ROOT ?= $(if $(HISTB_WORKSPACE_ROOT),$(HISTB_WORKSPACE_ROOT),$(if $(wildcard $(SDK_DIR)/../workspace.lock.json),$(abspath $(SDK_DIR)/..),$(abspath $(SDK_DIR)/../..)))
+include $(WORKSPACE_ROOT)/Makefile

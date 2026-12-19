@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Check the selected ARM64 software engine for FP/SIMD context requirements."""
 from pathlib import Path
+import os
 import re
 import subprocess
 
 sdk = Path(__file__).resolve().parents[2]
-probe = sdk / 'out/hi3798mv200_6.12/media-probe'
+platform = Path(os.environ.get('HISTB_PLATFORM_WORK', sdk / 'out/hi3798mv200_6.12/platform'))
+probe = platform / 'bookworm/media-probe'
 obj = probe / 'adsp/adsp_v1_1/hi_adsp.o'
 tool = sdk / 'tools/linux/toolchains/aarch64-gcc12-linux-gnu/bin/aarch64-none-linux-gnu-objdump'
 text = subprocess.check_output([str(tool), '-d', str(obj)], text=True)

@@ -7,6 +7,7 @@
 #include <asm/io.h>
 #include <asm/cpu_info.h>
 #include <atf.h>
+#include <boot_logo.h>
 
 /* build success for platform which don't overwrite the CONFIG_BL31_BASE */
 #ifndef CONFIG_BL31_BASE
@@ -218,6 +219,7 @@ int load_fip(char *buf)
 	char *bl31_img_buf = NULL;
 	u32 val;
 
+	prepare_boot_logo_handoff(NULL);
 	memset(bl32_ep, 0, sizeof(entry_point_info_t));
 	memset(bl33_ep, 0, sizeof(entry_point_info_t));
 	memset(bl31_p, 0, sizeof(bl31_params_t));
@@ -275,6 +277,7 @@ int load_fip(char *buf)
 				}
 				bl33_ep->pc = (uint64_t)image_get_data(hdr);
 				bl33_ep->args.arg0 = (uint64_t)((uint32_t)fdt);
+				prepare_boot_logo_handoff(fdt);
 				bl33_ep->args.arg1 = (uint64_t)(image_get_ep(hdr));
 				bl33_ep->args.arg2 = (uint64_t)(files[index].size - sizeof(image_header_t));
 				bl33_ep->args.arg3 = CFG_BOOT_PARAMS;

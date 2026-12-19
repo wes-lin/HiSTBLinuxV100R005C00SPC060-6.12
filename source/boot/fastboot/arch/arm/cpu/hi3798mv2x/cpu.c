@@ -14,6 +14,8 @@
 #include <config.h>
 #include <asm/sizes.h>
 #include <asm/cpu_info.h>
+#include <libfdt.h>
+#include <boot_logo.h>
 #ifndef CONFIG_L2_OFF
 #include <asm/arch/sys_proto.h>
 #endif
@@ -22,6 +24,89 @@ extern void uart_early_puts(const char *ss);
 extern void uart_early_put_hex(int hex);
 
 /******************************************************************************/
+
+#define BOOT_LOGO_START 0x3c000000U
+#define BOOT_LOGO_SIZE  0x04000000U
+static int keep_boot_logo;
+
+static int boot_logo_buffer_reserved(u32 address, u32 bytes)
+{
+	return bytes && address >= BOOT_LOGO_START &&
+		address < BOOT_LOGO_START + BOOT_LOGO_SIZE &&
+		bytes <= BOOT_LOGO_START + BOOT_LOGO_SIZE - address;
+}
+
+/* Only the primary G0 may survive cleanup, and only for an explicitly
+ * marked kernel whose DT reserves the entire scanout area as no-map.
+ */
+void prepare_boot_logo_handoff(const void *fdt)
+{
+	const u32 *reg, *cells;
+	const char *mode, *override;
+	unsigned long base = 0xf8cc7000UL;
+	u32 ctrl, stride, reso, bytes, address;
+	int chosen, parent, node, len;
+
+	keep_boot_logo = 0;
+	if (get_chipid() != _HI3798M_V200 || !fdt || fdt_check_header(fdt))
+		return;
+	override = getenv("histb_logo_handoff");
+	if (override && !strcmp(override, "off"))
+		return;
+	chosen = fdt_path_offset(fdt, "/chosen");
+	if (chosen < 0)
+		return;
+	mode = fdt_getprop(fdt, chosen, "hisilicon,boot-logo-handoff", &len);
+	if (!mode || len != sizeof("restore-v1") ||
+	    memcmp(mode, "restore-v1", sizeof("restore-v1")))
+		return;
+	parent = fdt_path_offset(fdt, "/reserved-memory");
+	if (parent < 0)
+		goto unsafe;
+	cells = fdt_getprop(fdt, parent, "#address-cells", &len);
+	if (!cells || len != 4 || fdt32_to_cpu(*cells) != 2)
+		goto unsafe;
+	cells = fdt_getprop(fdt, parent, "#size-cells", &len);
+	if (!cells || len != 4 || fdt32_to_cpu(*cells) != 2)
+		goto unsafe;
+	if (!fdt_getprop(fdt, parent, "ranges", &len) || len)
+		goto unsafe;
+	node = fdt_path_offset(fdt, "/reserved-memory/boot-logo@3c000000");
+	if (node < 0 || !fdt_getprop(fdt, node, "no-map", &len) || len)
+		goto unsafe;
+	if (fdt_getprop(fdt, node, "reusable", &len) ||
+	    fdt_getprop(fdt, node, "status", &len))
+		goto unsafe;
+	reg = fdt_getprop(fdt, node, "reg", &len);
+	if (!reg || len != 16 || fdt32_to_cpu(reg[0]) ||
+	    fdt32_to_cpu(reg[1]) != BOOT_LOGO_START ||
+	    fdt32_to_cpu(reg[2]) || fdt32_to_cpu(reg[3]) != BOOT_LOGO_SIZE)
+		goto unsafe;
+	ctrl = readl(base);
+	stride = (readl(base + 0x1c) & 0xffffU) * 16U;
+	reso = readl(base + 0x20);
+	/* Bit 26 is VDP_RMODE_PROGRESSIVE=1, not stereo mode. */
+	if (!(ctrl & (1U << 31)) || !(ctrl & (1U << 26)) ||
+	    (ctrl & ((1U << 24) | (1U << 25))) || ctrl != readl(base + 0xe0) ||
+	    !stride || reso != readl(base + 0xec) ||
+	    !(readl(base + 0x28) & 1U) || !(readl(base + 0xf0) & 1U))
+		goto unsafe;
+	bytes = stride * (((reso >> 12) & 0xfffU) + 1U) + ((reso & 0xfffU) + 1U) * 4U;
+	if (!boot_logo_buffer_reserved(readl(base + 0x10), bytes) ||
+	    !boot_logo_buffer_reserved(readl(base + 0xe4), bytes))
+		goto unsafe;
+	address = readl(base + 0x18);
+	if (address && !boot_logo_buffer_reserved(address, bytes))
+		goto unsafe;
+	address = readl(base + 0xe8);
+	if (address && !boot_logo_buffer_reserved(address, bytes))
+		goto unsafe;
+	keep_boot_logo = 1;
+	printf("Boot logo handoff: keeping reserved G0 at 0x%x\n", readl(base + 0x10));
+	return;
+unsafe:
+	printf("Boot logo handoff: unsupported layout; using safe blanking\n");
+}
 
 /* Hi3798MV200 VDP layout: hal/98mv200/inc/vdp_reg.h and vdp_define.h.
  * Stop firmware scanout before Linux can reuse its buffers. Keep the display
@@ -42,6 +127,8 @@ static void stop_boot_logo(void)
 
 	for (bank = 0; bank < 2; bank++) {
 		for (layer = 0; layer < count[bank]; layer++) {
+			if (keep_boot_logo && bank == 1 && layer == 0)
+				continue;
 			ctrl = first[bank] + layer * stride[bank];
 			value = readl(ctrl);
 			if (!(value & (1U << 31)))

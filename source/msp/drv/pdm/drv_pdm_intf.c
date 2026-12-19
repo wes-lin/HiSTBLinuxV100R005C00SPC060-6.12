@@ -1,3 +1,6 @@
+#ifdef CONFIG_COMPAT
+#include <linux/compat.h>
+#endif
 #include <linux/kernel.h>
 
 #include "hi_module.h"

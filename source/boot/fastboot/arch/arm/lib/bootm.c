@@ -35,6 +35,7 @@
 #include <asc.h>
 #include <atf.h>
 #include <libfdt.h>
+#include <boot_logo.h>
 #include "mailbox.h"
 
 DECLARE_GLOBAL_DATA_PTR;
@@ -459,6 +460,12 @@ int do_bootm_linux(int flag, int argc, char *argv[], bootm_headers_t *images)
 	}
 #endif
 
+	prepare_boot_logo_handoff(NULL);
+#ifdef CONFIG_ARM64_SUPPORT
+	if (images->legacy_hdr_valid &&
+	    image_check_arch(images->legacy_hdr_os, IH_ARCH_ARM64))
+		prepare_boot_logo_handoff((void *)image_get_image_end(images->legacy_hdr_os));
+#endif
 	cleanup_before_linux ();
 
 #ifdef CONFIG_TEE_SUPPORT

@@ -22,6 +22,9 @@ Date                    Author                Modification
 
 
 /*********************************add include here***********************************************/
+#ifdef CONFIG_COMPAT
+#include <linux/compat.h>
+#endif
 #include <linux/ctype.h>
 #include <linux/module.h>
 #include <linux/kernel.h>

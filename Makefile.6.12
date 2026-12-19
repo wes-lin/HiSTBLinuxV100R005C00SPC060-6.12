@@ -76,12 +76,7 @@ kernel612_defconfig: kernel612_prepare
 kernel612: kernel612_platform
 
 kernel612_platform: kernel612_prepare
-	bash $(SDK_DIR)/scripts/kernel612/build/platform.sh
-	python3 $(SDK_DIR)/scripts/kernel612/build/platform-package.py
-	@mkdir -p $(KERNEL_OUT)
-	cp $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi_kernel.bin $(HI_OUT_DIR)/hi_kernel.bin
-	cp $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi_kernel.bin $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/uImage $(HI_OUT_DIR)/platform/bookworm/kernel-candidate/hi3798mv200-hisielec.dtb $(KERNEL_OUT)/
-	cp $(HI_OUT_DIR)/platform/bookworm/media-probe/kernel/arch/arm64/boot/Image $(KERNEL_OUT)/
+	bash $(SDK_DIR)/build.sh sdk -j$(NPROCS)
 
 # Low-level kernel-only build; the default also builds matching vendor modules.
 kernel612_image: kernel612_prepare
@@ -199,3 +194,12 @@ kernel612_info:
 	@echo "DTB                 = $(DTB)"
 	@echo "LOADADDR            = $(LOADADDR)"
 	@echo "NPROCS              = $(NPROCS)"
+
+# Package an already assembled system rootfs through the shared image backend.
+# Example: make -f Makefile.6.12 images ROOTFS_IMAGE=/path/rootfs.ext4 SYSTEM_NAME=sdk
+SYSTEM_NAME ?= sdk
+IMAGES_OUT ?= $(SDK_DIR)/out/hi3798mv200_6.12/images/$(SYSTEM_NAME)
+.PHONY: images
+images:
+	@test -n "$(ROOTFS_IMAGE)" || { echo "Set ROOTFS_IMAGE to an assembled common-platform rootfs"; exit 1; }
+	python3 $(SDK_DIR)/scripts/images/package.py --system "$(SYSTEM_NAME)" --rootfs "$(ROOTFS_IMAGE)" --output "$(IMAGES_OUT)"

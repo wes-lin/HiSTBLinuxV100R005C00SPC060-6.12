@@ -1,7 +1,7 @@
 From 53903f4b35885d21d32f90b0c8c8ef5944b77a9f Mon Sep 17 00:00:00 2001
 From: wesl <wesl@localhost>
 Date: Tue, 27 Oct 2026 22:53:51 +0800
-Subject: [PATCH] arm: hisi: add Hi3798MV200 (Cortex-A53 AArch32) support
+Subject: [PATCH 1/5] arm: hisi: add Hi3798MV200 (Cortex-A53 AArch32) support
 
 Add minimal machine support to boot HiSilicon Hi3798MV200 to a shell:
 

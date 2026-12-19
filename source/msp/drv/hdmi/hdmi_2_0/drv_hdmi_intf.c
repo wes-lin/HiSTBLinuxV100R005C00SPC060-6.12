@@ -1,3 +1,6 @@
+#ifdef CONFIG_COMPAT
+#include <linux/compat.h>
+#endif
 #include <linux/device.h>
 #include <linux/version.h>
 #include <linux/module.h>

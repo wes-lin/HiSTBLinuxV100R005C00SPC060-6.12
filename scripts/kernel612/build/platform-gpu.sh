@@ -3,7 +3,7 @@
 set -euo pipefail
 sdk=$(cd -- "$(dirname -- "$0")/../../.." && pwd)
 kernel=${HISTB_612_KERNEL:-"$sdk/out/hi3798mv200_6.12/platform/bookworm/media-probe/kernel"}
-work=${HISIELEC_WORK:-"$sdk/out/hi3798mv200_6.12/platform"}
+work=${HISTB_PLATFORM_WORK:-"$sdk/out/hi3798mv200_6.12/platform"}
 output="$work/bookworm/gpu"
 cross="$sdk/tools/linux/toolchains/aarch64-gcc12-linux-gnu/bin/aarch64-none-linux-gnu-"
 export LOCALVERSION=
@@ -26,7 +26,7 @@ make -C "$kernel" ARCH=arm64 CROSS_COMPILE="$cross" M="$output/driver" \
     COMMON_UNF_INCLUDE="$sdk/source/common/include" \
     COMMON_DRV_INCLUDE="$sdk/source/common/drv/include" MSP_DRV_INCLUDE="$sdk/source/msp/drv/include" \
     KCFLAGS='-Wno-error=missing-prototypes -Wno-error=enum-conversion -Wno-error=old-style-declaration -DHI_MEDIA_COLD_BOOT -DHI_MEDIA_PHYSICAL' \
-    KBUILD_EXTRA_SYMBOLS="$sdk/out/hi3798mv200_6.12/media-probe/common/Module.symvers" \
+    KBUILD_EXTRA_SYMBOLS="$work/bookworm/media-probe/common/Module.symvers" \
     -j"${JOBS:-4}" modules
 cp "$output/support/"*.ko "$output/modules/"
 rm -f "$output/modules/mali-v4.ko"
