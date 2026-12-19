@@ -17,7 +17,7 @@ if [ "$target" = physical ] || [ "$target" = audio ]; then
 fi
 sdk=$(CDPATH= cd -- "$(dirname -- "$0")/../../.." && pwd)
 kernel="$sdk/source/kernel/linux-6.12.y"
-probe="$sdk/out/hi3798mv200_6.12/media-probe"
+probe=${HISTB_MEDIA_PROBE:-"$sdk/out/hi3798mv200_6.12/media-probe"}
 build="$probe/kernel"
 modules="$probe/common"
 cross="$sdk/tools/linux/toolchains/aarch64-gcc12-linux-gnu/bin/aarch64-none-linux-gnu-"
@@ -34,7 +34,7 @@ if [ "$physical" = y ]; then
     errors="$probe/physical-errors.txt"
     set -- HISTB_MMZ_PHYSICAL=y CFG_HI_SMMU_SUPPORT=n CFG_HI_TEE_SUPPORT=n
 fi
-cp "$kernel/.build/.config" "$build/.config"
+cp "${HISTB_BASE_KERNEL_CONFIG:-$kernel/.build/.config}" "$build/.config"
 "$kernel/scripts/config" --file "$build/.config" --enable MODULES
 "$kernel/scripts/config" --file "$build/.config" --disable CMDLINE_FORCE --enable CMDLINE_FROM_BOOTLOADER
 # The independent test kernel keeps the serial console and mirrors printk on fbcon.

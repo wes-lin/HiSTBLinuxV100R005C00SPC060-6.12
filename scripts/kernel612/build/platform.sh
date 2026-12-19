@@ -19,12 +19,11 @@ if [ "${HISIELEC_KERNEL_WIFI:-0}" = 1 ]; then
 fi
 mkdir -p "$probe"
 if [ ! -f "$kernel/.config" ]; then
-    if [ ! -f "$sdk/out/hi3798mv200_6.12/media-probe/kernel/.config" ]; then
-        printf 'Missing platform initialization: %s\nUse the existing initialized HISTB_PLATFORM_WORK, or restore the media-probe seed before building in a new directory.\n' \
-            "$sdk/out/hi3798mv200_6.12/media-probe/kernel/.config" >&2
-        exit 1
+    if [ -f "$sdk/out/hi3798mv200_6.12/media-probe/kernel/.config" ]; then
+        cp -a "$sdk/out/hi3798mv200_6.12/media-probe/." "$probe/"
+    else
+        bash "$sdk/scripts/kernel612/build/initialize.sh"
     fi
-    cp -a "$sdk/out/hi3798mv200_6.12/media-probe/." "$probe/"
 fi
 "$source/scripts/config" --file "$kernel/.config" \
     --set-str LOCALVERSION "$release" --disable LOCALVERSION_AUTO \

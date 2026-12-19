@@ -37,7 +37,10 @@ subprocess.run(['mkimage', '-A', 'arm64', '-O', 'linux', '-T', 'kernel', '-C', '
 with (out / 'uImage').open('ab') as f:
     f.write((probe / 'hi3798mv200-hisielec.dtb').read_bytes())
 bl31 = sdk / 'out/hi3798mv200/hi3798mv2dmo/obj64/source/kernel/arm-trusted-firmware/build/hi3798mv200/debug/bl31.bin'
-subprocess.run([str(sdk / 'source/kernel/arm-trusted-firmware/tools/fip_create/fip_create'),
+fip_tool = sdk / 'out/tools/fip_create/fip_create'
+if not fip_tool.is_file():
+    fip_tool = sdk / 'source/kernel/arm-trusted-firmware/tools/fip_create/fip_create'
+subprocess.run([str(fip_tool),
                 '--bl31', str(bl31), '--bl33', str(out / 'uImage'), str(out / 'hi_kernel.bin')], check=True)
 subprocess.run(['python3', str(sdk / 'scripts/kernel612/build/align-fip.py'), str(out / 'hi_kernel.bin')], check=True)
 modules = out / 'modules'

@@ -1,4 +1,4 @@
-#if defined(__KERNEL__)
+#if defined(__KERNEL__) && !defined(__DISP_PLATFORM_BOOT__)
 #include <linux/version.h>
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
 #define VDP_IOREMAP ioremap

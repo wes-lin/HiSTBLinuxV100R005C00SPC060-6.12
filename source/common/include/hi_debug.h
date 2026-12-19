@@ -183,7 +183,8 @@ extern HI_VOID HI_LogOut(HI_U32 u32Level, HI_MOD_ID_E enModId,
 
 #define MKSTR(exp) # exp
 #define MKMARCOTOSTR(exp) MKSTR(exp)
-#if defined(__KERNEL__)
+/* U-Boot also defines __KERNEL__; only Linux Kbuild has KBUILD_MODNAME. */
+#if defined(__KERNEL__) && defined(KBUILD_MODNAME)
 #include <linux/version.h>
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
 #define HI_REPRODUCIBLE_KERNEL_VERSION

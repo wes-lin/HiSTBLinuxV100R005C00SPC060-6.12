@@ -12,7 +12,7 @@ endif
 ifeq ($(CFG_HI_MINIBOOT_SUPPORT),y)
 BOOT_DIR    := $(SDK_DIR)/source/boot/miniboot
 else
-BOOT_DIR    := $(SDK_DIR)/source/boot/fastboot
+BOOT_DIR    := $(if $(FASTBOOT),$(FASTBOOT),$(SDK_DIR)/source/boot/fastboot)
 endif
 
 ifneq ($(O),)

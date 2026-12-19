@@ -9,7 +9,7 @@ endif
 #===============================================================================
 # local variables
 #===============================================================================
-BOOT_DIR  := $(SDK_DIR)/source/boot/fastboot
+BOOT_DIR  := $(if $(FASTBOOT),$(FASTBOOT),$(SDK_DIR)/source/boot/fastboot)
 
 ifneq ($(O),)
 PRODUCT_DIR := $(O)/product

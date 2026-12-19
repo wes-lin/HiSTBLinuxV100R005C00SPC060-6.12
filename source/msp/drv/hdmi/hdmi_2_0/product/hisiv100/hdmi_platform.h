@@ -1,4 +1,6 @@
+#ifndef HDMI_BUILD_IN_BOOT
 #include <linux/version.h>
+#endif
 /******************************************************************************
 
   Copyright (C), 2014-2016, Hisilicon. Co., Ltd.
