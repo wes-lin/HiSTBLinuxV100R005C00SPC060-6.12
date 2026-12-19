@@ -85,7 +85,7 @@ include \$(SDK_DIR)/source/common/drv/Makefile
 EOF
 # No full kernel/Module.symvers yet: this audit targets compilation errors.
 set +e
-make -k -C "$kernel" O="$build" ARCH=arm64 CROSS_COMPILE="$cross" M="$modules" CFG_HI_OUT_DIR=media612-probe -j4 "$@" "$target" > "$log" 2>&1
+make -k -C "$kernel" O="$build" ARCH=arm64 CROSS_COMPILE="$cross" M="$modules" CFG_HI_OUT_DIR=media612-probe KCFLAGS="${HISTB_MEDIA_KCFLAGS:-${KCFLAGS:-}}" -j4 "$@" "$target" > "$log" 2>&1
 result=$?
 set -e
 python3 - "$log" "$errors" <<'PYERRORS'

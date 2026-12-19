@@ -34,9 +34,8 @@
 #include "hi_module.h"
 #include "hi_debug.h"
 #include "hi_drv_sys.h"
-#include "teek_client_api.h"
-
 #ifdef COMMON_TEE_SUPPORT
+#include "teek_client_api.h"
 
 #define TEEC_CMD_GET_VERSION           0
 

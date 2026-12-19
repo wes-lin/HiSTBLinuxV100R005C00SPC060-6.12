@@ -30,12 +30,13 @@ cp source/kernel/arm-trusted-firmware/tools/fip_create/*.[ch] \
     source/kernel/arm-trusted-firmware/tools/fip_create/Makefile "$fip/"
 make -C "$fip"
 
-if [[ ! -f $probe/kernel/.config ]]; then
+if [[ ! -f $probe/adec/Module.symvers ]]; then
     # First collect symbol tables from all vendor drivers. Some peer modules
     # refer to each other; the normal platform build below rebuilds the whole
     # set with complete symbol tables and performs strict unresolved-symbol
     # validation before publishing anything.
     export HISTB_MEDIA_PROBE=$probe
+    export HISTB_MEDIA_KCFLAGS='-Wno-error=missing-prototypes -Wno-error=enum-conversion -Wno-error=old-style-declaration -DHI_MEDIA_COLD_BOOT -DHI_MEDIA_PHYSICAL'
     HISTB_BASE_KERNEL_CONFIG="$sdk/configs/hi3798mv200/linux612_defconfig" \
         HISTB_PROBE_BUILD_KERNEL=1 KBUILD_MODPOST_WARN=1 \
         sh scripts/kernel612/tests/media-probe.sh audio

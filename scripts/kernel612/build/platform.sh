@@ -18,7 +18,7 @@ if [ "${HISIELEC_KERNEL_WIFI:-0}" = 1 ]; then
     dtb=hi3798mv200-media-wifi.dtb
 fi
 mkdir -p "$probe"
-if [ ! -f "$kernel/.config" ]; then
+if [ ! -f "$kernel/.config" ] || [ ! -f "$probe/adec/Module.symvers" ]; then
     if [ -f "$sdk/out/hi3798mv200_6.12/media-probe/kernel/.config" ]; then
         cp -a "$sdk/out/hi3798mv200_6.12/media-probe/." "$probe/"
     else
