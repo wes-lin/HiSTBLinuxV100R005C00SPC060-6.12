@@ -16,6 +16,16 @@ make SHELL=/bin/bash -j"${JOBS:-4}" prebuilts
 make SHELL=/bin/bash -j"${JOBS:-4}" tools
 make SHELL=/bin/bash -j"${JOBS:-4}" common
 make SHELL=/bin/bash -j"${JOBS:-4}" msp gpu rootfs
+# Prepare the shared userspace libraries consumed by the image recipes.
+# Keep dependency order explicit: PNG uses zlib and HarfBuzz uses FreeType.
+for component in zlib freetype harfbuzz jpeg png ha_codec openssl; do
+    make -C source/component SHELL=/bin/bash -j"${JOBS:-4}" "$component"
+done
+for library in libz.so libfreetype.so libssl.so libcrypto.so libpng.so libjpeg.so; do
+    [[ -r $sdk/out/hi3798mv200/hi3798mv2dmo/lib64/share/$library ]] || {
+        echo "SDK userspace component is missing: $library" >&2; exit 1;
+    }
+done
 # Enter through the vendor root Makefile so CFG_HI_EXPORT_FLAG and BOOT_DIR
 # reach product sub-makes with the correct out-of-tree values.
 make SHELL=/bin/bash -j"${JOBS:-4}" hiboot
