@@ -15,7 +15,7 @@ import tempfile
 SDK = Path(__file__).resolve().parents[1]
 DEBIAN_FILES = (
     "fastboot.bin", "bootargs.bin", "baseparam.img", "pq_param.bin",
-    "logo.img", "hi_kernel.bin", "rootfs_debian_512M.ext4",
+    "logo.img", "hi_kernel.bin", "deviceinfo.img", "rootfs_debian_512M.ext4",
     "emmc_partitions.xml", "emmc_bootargs.txt", "adaptation.json",
     "verification.txt", "README.md",
 )
@@ -39,10 +39,10 @@ def release_files(target, work_root):
     if target == "debian":
         return [(work_root / "artifacts/debian" / name, name) for name in DEBIAN_FILES]
     artifacts = work_root / "artifacts"
-    flash = sorted((artifacts / "flash").glob("*-p7-rootfs.img"))
-    usb = sorted((artifacts / "usb-boot").glob("*-p7-usb-usb.img"))
+    flash = sorted((artifacts / "flash").glob("*-p8-rootfs.img"))
+    usb = sorted((artifacts / "usb-boot").glob("*-p8-usb-usb.img"))
     if len(flash) != 1 or len(usb) != 1:
-        raise RuntimeError("expected exactly one MV200 p7 flash image and USB image")
+        raise RuntimeError("expected exactly one MV200 p8 flash image and USB image")
     paths = [(flash[0], f"flash/{flash[0].name}"),
              (flash[0].with_name(flash[0].name + ".sha256"), f"flash/{flash[0].name}.sha256"),
              (artifacts / "flash/FLASH-INSTRUCTIONS.txt", "flash/FLASH-INSTRUCTIONS.txt"),
@@ -132,7 +132,7 @@ def snapshot(target, work_root, name, debian_repo):
             f"source_sdk={SDK}\nsource_work_root={work_root}\n"
             + (f"source_debian_project={debian_repo}\n" if target == "debian" else "")
             +
-            f"scope={'complete Debian HiTool set' if target == 'debian' else 'EmuELEC p7 only plus USB and application bundle'}\n"
+            f"scope={'complete Debian HiTool set' if target == 'debian' else 'EmuELEC p8 only plus USB and application bundle'}\n"
         )
         lines = []
         for path in sorted(staging.rglob("*")):

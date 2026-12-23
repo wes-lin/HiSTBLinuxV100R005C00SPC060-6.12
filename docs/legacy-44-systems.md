@@ -11,7 +11,7 @@
 ├── artifacts/                       # 可重建产物
 │   ├── debian-base/                 # debootstrap 生成的基础镜像
 │   ├── debian/                      # Debian HiTool 烧录包
-│   ├── flash/                       # EmuELEC p7 sparse 镜像
+│   ├── flash/                       # EmuELEC p8 sparse 镜像
 │   ├── usb-boot/                    # EmuELEC USB 启动镜像
 │   ├── tf-card/                     # EmuELEC TF 资源
 │   └── releases/                    # EmuELEC 应用发布包
@@ -65,8 +65,8 @@ Debian 调用其 `build.sh` 生成 512 MiB 烧录包；EmuELEC 调用
 `SHA256SUMS` 的独立快照，同名目录不覆盖。管理脚本不执行烧录。
 
 两套系统各自保存完整配套的内核、模块、bootargs 和分区描述。
-Debian 的 512 MiB 镜像、SDK 普通 436 MiB 布局及 EmuELEC 的 p7 镜像不能混用。
-EmuELEC p7 镜像仅用于对应分区，不能作为整盘镜像写入 eMMC 起始位置。
+Debian 的 512 MiB 镜像、SDK 普通 436 MiB 布局及 EmuELEC 的 p8 镜像不能混用。
+eMMC p7 是 46 MiB 起 4 MiB 的 deviceinfo 分区；EmuELEC p8 镜像仅用于对应分区，不能作为整盘镜像写入 eMMC 起始位置。
 
 ## 可选 RTL8188FU 模块
 
