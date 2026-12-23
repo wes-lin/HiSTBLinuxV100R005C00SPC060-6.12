@@ -3,20 +3,29 @@
 # The MV200 eMMC deviceinfo partition (p7) carries a standalone 512 KiB image.
 # Real factory values live in the git-ignored build/deviceinfo.local; the
 # checked-in configs/deviceinfo.example is only a placeholder.
+#
+# The workspace root owns scripts/deviceinfo.py and configs/deviceinfo.example.
+# CI checks the SDK out as sources/sdk, so the parent of $(SDK_DIR) is not the
+# workspace root there; prefer HISTB_WORKSPACE_ROOT exported by the driver and
+# fall back to the historical layout where the SDK sits directly below it.
+ifneq ($(strip $(HISTB_WORKSPACE_ROOT)),)
+DEVICEINFO_WORKSPACE := $(abspath $(HISTB_WORKSPACE_ROOT))
+else
+DEVICEINFO_WORKSPACE := $(abspath $(SDK_DIR)/..)
+endif
+
 ifneq ($(strip $(HISTB_DEVICEINFO_TOOL)),)
 DEVICEINFO_TOOL := $(HISTB_DEVICEINFO_TOOL)
-else ifneq ($(strip $(HISTB_WORKSPACE_ROOT)),)
-DEVICEINFO_TOOL := $(HISTB_WORKSPACE_ROOT)/scripts/deviceinfo.py
 else
-DEVICEINFO_TOOL := $(abspath $(SDK_DIR)/../scripts/deviceinfo.py)
+DEVICEINFO_TOOL := $(DEVICEINFO_WORKSPACE)/scripts/deviceinfo.py
 endif
 
 ifneq ($(strip $(HISTB_DEVICEINFO_INPUT)),)
 DEVICEINFO_INPUT := $(HISTB_DEVICEINFO_INPUT)
-else ifneq ($(wildcard $(abspath $(SDK_DIR)/../build/deviceinfo.local)),)
-DEVICEINFO_INPUT := $(abspath $(SDK_DIR)/../build/deviceinfo.local)
+else ifneq ($(wildcard $(DEVICEINFO_WORKSPACE)/build/deviceinfo.local),)
+DEVICEINFO_INPUT := $(DEVICEINFO_WORKSPACE)/build/deviceinfo.local
 else
-DEVICEINFO_INPUT := $(abspath $(SDK_DIR)/../configs/deviceinfo.example)
+DEVICEINFO_INPUT := $(DEVICEINFO_WORKSPACE)/configs/deviceinfo.example
 endif
 
 ifeq ($(CFG_HI_ADVCA_TYPE),VERIMATRIX)
