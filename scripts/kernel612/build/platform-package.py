@@ -100,6 +100,23 @@ for module in [*modules.glob('*.ko'), *in_tree.rglob('*.ko'), *(out / 'gpu').glo
 shutil.copy2(kernel / 'arch/arm64/boot/Image', out / 'Image')
 shutil.copy2(kernel / 'Module.symvers', out / 'Module.symvers')
 (out / 'Image.pad').unlink()
+# The p7 deviceinfo partition is a 512 KiB record filled with 0xFF; generate it
+# from the workspace text description (local override wins over the example).
+workspace_root = Path(os.environ.get('HISTB_WORKSPACE_ROOT', sdk.parent))
+deviceinfo_tool = workspace_root / 'scripts/deviceinfo.py'
+if not deviceinfo_tool.is_file():
+    raise SystemExit('deviceinfo generator missing: ' + str(deviceinfo_tool))
+deviceinfo_input = Path(os.environ['HISTB_DEVICEINFO_INPUT']) if os.environ.get('HISTB_DEVICEINFO_INPUT') else None
+if deviceinfo_input is None:
+    local = workspace_root / 'build/deviceinfo.local'
+    deviceinfo_input = local if local.is_file() else workspace_root / 'configs/deviceinfo.example'
+if not deviceinfo_input.is_file():
+    raise SystemExit('deviceinfo input missing: ' + str(deviceinfo_input))
+subprocess.run(['python3', str(deviceinfo_tool), 'generate', '--input', str(deviceinfo_input),
+                '--output', str(out / 'deviceinfo.img')], check=True)
+deviceinfo_size = (out / 'deviceinfo.img').stat().st_size
+if deviceinfo_size != 512 * 1024:
+    raise SystemExit('deviceinfo.img must be 524288 bytes, got ' + str(deviceinfo_size))
 entries = [hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + str(p.relative_to(out))
            for p in sorted(out.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS']
 (out / 'SHA256SUMS').write_text('\n'.join(entries) + '\n')

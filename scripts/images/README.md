@@ -16,7 +16,8 @@ python3 scripts/images/package.py --system debian \
 
 输出只有：
 
-- `partitions/`：`emmc_partitions.xml`、fastboot、bootargs、内核、板级参数及
+- `partitions/`：`emmc_partitions.xml`、fastboot、bootargs、内核、板级参数、
+  p7 `deviceinfo.img`（512 KiB，其余 4 MiB 填 `0xFF`）及
   `rootfs.ext4`。rootfs 是 Android sparse，零块显式 FILL，RAW 单块最大 4 MiB。
 - `<system>-mv200.img`：唯一的 USB/TF 通用整盘镜像；不另生成 usb/tf 命名的副本。
   MBR + 64 MiB FAT32 `HISTBBOOT`（`HIKERNEL.BIN`）+ ext4 `SYSTEM`。
@@ -26,7 +27,7 @@ python3 scripts/images/package.py --system debian \
 
 同一个规范化 rootfs 同时用于分区包和整盘镜像：根挂载按 UUID，首次启动扩容核心
 直接取 SDK runtime 源码。系统适配器负责启用 systemd/BusyBox 薄包装并安装目标架构
-的 `histb-mbr-grow`、`resize2fs`，打包器不执行目标二进制。
+的 `histb-mbr-grow`、`resize2fs`、`histb-deviceinfo`，打包器不执行目标二进制。
 
 发布前检查：模块和配置逐文件对比公共包、扩容 inode、e2fsck、sparse 往返、MBR
 布局、FAT 内核读回及 p2 完整哈希；失败保留原发布目录，输入 rootfs 不被修改。

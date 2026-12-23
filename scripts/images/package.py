@@ -166,7 +166,7 @@ def validate_rootfs(raw, candidate, system, workspace):
         dumped = workspace / ('module-%d' % i)
         if not dumped.is_file() or sha256(dumped) != sha256(source):
             raise ValueError('rootfs/common package mismatch: ' + target + '; rebuild the system rootfs')
-    for name in ('histb-mbr-grow', 'resize2fs'):
+    for name in ('histb-mbr-grow', 'resize2fs', 'histb-deviceinfo'):
         probe = workspace / name
         image_file(raw, root_path(raw, '/usr/sbin/' + name), probe)
         header = probe.read_bytes()[:20]
@@ -183,7 +183,7 @@ def normalize(raw, workspace):
     uuid = run('blkid', '-s', 'UUID', '-o', 'value', raw).stdout.strip()
     if not re.fullmatch(r'[0-9a-fA-F-]{36}', uuid):
         raise ValueError('invalid rootfs UUID')
-    # UUID works for eMMC p7, TF p2 and USB p2, including systemd remount-fs.
+    # UUID works for eMMC p8, TF p2 and USB p2, including systemd remount-fs.
     fstab = run('debugfs', '-R', 'cat /etc/fstab', raw).stdout
     lines = [line for line in fstab.splitlines()
              if not (line.strip() and not line.lstrip().startswith('#')
@@ -208,14 +208,32 @@ def partition_package(raw, candidate, board, destination):
         shutil.copy2(source, destination / name)
     for name in ('fastboot.bin', 'hi_kernel.bin', 'bootargs.bin', 'emmc_bootargs.txt'):
         shutil.copy2(candidate / name, destination / name)
+    # p7 deviceinfo is part of the common package; a board override wins.
+    deviceinfo = candidate / 'deviceinfo.img'
+    if not deviceinfo.is_file():
+        deviceinfo = board / 'deviceinfo.img'
+    if not deviceinfo.is_file():
+        raise ValueError('deviceinfo image missing from platform/board artifacts')
+    if deviceinfo.stat().st_size != 512 * 1024:
+        raise ValueError('deviceinfo.img must be 512 KiB: ' + str(deviceinfo))
+    shutil.copy2(deviceinfo, destination / 'deviceinfo.img')
     encode_sparse(raw, destination / 'rootfs.ext4')
     template = SDK / 'configs/hi3798mv200/prebuilts/emmc_partitions.xml'
     tree = ET.ElementTree(ET.fromstring(template.read_text(encoding="gb2312")))
+    if not any(part.attrib.get('PartitionName') == 'deviceinfo'
+               and part.attrib.get('Start') == '46M' and part.attrib.get('Length') == '4M'
+               and part.attrib.get('SelectFile') == 'deviceinfo.img' for part in tree.getroot()):
+        raise ValueError('eMMC partition template lacks the p7 deviceinfo partition')
     for part in tree.getroot():
         if part.attrib.get('PartitionName') == 'rootfs':
             part.set('Length', str(raw.stat().st_size // MIB) + 'M')
             part.set('SelectFile', 'rootfs.ext4')
-        image = destination / part.attrib['SelectFile']
+            if part.attrib.get('Start') != '50M':
+                raise ValueError('eMMC rootfs must start at 50 MiB (p8)')
+        select = part.attrib.get('SelectFile', '')
+        if not select:
+            continue
+        image = destination / select
         # sparse rootfs has its logical size checked separately.
         if part.attrib.get('PartitionName') != 'rootfs':
             if image.stat().st_size > media.parse_size(part.attrib['Length']):

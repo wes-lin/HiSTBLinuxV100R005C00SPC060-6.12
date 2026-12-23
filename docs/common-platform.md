@@ -8,7 +8,8 @@ Hi3798MV200 的三个系统共用 SDK `histb-common-v1`，版本为 `6.12.0-YYYY
 - COMPAT/time32 支持内建；MMC/SD、USB 主控/存储和 ext4 内建，直接按 `root=` 启动。
 - RTL8XXXU 为模块，真实根分区挂载后加载；公共包同时携带 `rtlwifi/rtl8188fufw.bin`。
 - 启动模板唯一来源为 `configs/hi3798mv200/prebuilts/emmc_bootargs.txt`。
-  启动顺序 USB → TF → eMMC，根分区分别为 `/dev/sda2`、`/dev/mmcblk1p2`、`/dev/mmcblk0p7`。
+  启动顺序 USB → TF → eMMC，根分区分别为 `/dev/sda2`、`/dev/mmcblk1p2`、`/dev/mmcblk0p8`。
+  eMMC p7 为 4 MiB deviceinfo 分区（46 MiB 起，512 KiB 记录），`common-profile.py` 同时校验其镜像。
 - 保留顶部 64 MiB no-map Logo 显存和 `restore-v1` 声明。bootloader 验证声明与
   地址后保留主图层；内核使用同一早期交接代码。说明见 [Logo 交接](fastboot-logo-handoff.md)。
 - USB/TF 镜像卷标统一为 `HISTBBOOT`、`SYSTEM`；根分区和文件系统使用公共首启扩容核心。

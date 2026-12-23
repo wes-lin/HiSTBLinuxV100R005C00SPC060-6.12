@@ -73,10 +73,23 @@ def check(candidate):
     command = entries["bootcmd"]
     if not command.index("fatload usb") < command.index("fatload mmc") < command.index("mmc read"):
         raise ValueError("boot order must be USB, TF, eMMC")
-    for name, device in (("bootargs_emmc", "/dev/mmcblk0p7"),
+    for name, device in (("bootargs", "/dev/mmcblk0p8"),
+                         ("bootargs_emmc", "/dev/mmcblk0p8"),
                          ("bootargs_tf", "/dev/mmcblk1p2"), ("bootargs_usb", "/dev/sda2")):
         if "root=" + device not in entries[name].split():
             raise ValueError("incorrect root device in " + name)
+    for name in ("bootargs", "bootargs_emmc", "bootargs_tf", "bootargs_usb"):
+        tokens = entries[name].split()
+        layout = next((token for token in tokens if token.startswith("blkdevparts=")), "")
+        if ",4M(deviceinfo),-(rootfs)" not in layout:
+            raise ValueError("blkdevparts must add the p7 deviceinfo partition in " + name)
+    # The p7 deviceinfo record is 512 KiB filled with 0xFF; only its structure
+    # is checked here so a placeholder (all-F) MAC still validates.
+    deviceinfo = candidate / "deviceinfo.img"
+    if not deviceinfo.is_file() or deviceinfo.stat().st_size != 512 * 1024:
+        raise ValueError("common package lacks the 512 KiB p7 deviceinfo image")
+    if b"MAGICNUM=deviceinfo" not in deviceinfo.read_bytes()[:256]:
+        raise ValueError("deviceinfo image lacks the MAGICNUM=deviceinfo marker")
     for entry in ['CONFIG_LOCALVERSION="' + release.removeprefix('6.12.0') + '"', 'CONFIG_INITRAMFS_SOURCE=""', 'CONFIG_RTL8XXXU=m'] + ["CONFIG_" + x + "=y" for x in REQUIRED]:
         if entry not in config:
             raise ValueError("common kernel config is missing " + entry)

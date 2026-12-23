@@ -67,6 +67,15 @@ def main():
         assert images.sha256(core) == images.sha256(images.RUNTIME / 'histb-resize-root')
         root_fstab = run('debugfs', '-R', 'cat /etc/fstab', raw).stdout
         assert 'UUID=' + meta['rootfs_uuid'] in root_fstab and '/dev/mmcblk0p7' not in root_fstab
+        # The eMMC partition package ships the p7 deviceinfo record and a p8
+        # rootfs row; the common package supplies the 512 KiB deviceinfo image.
+        partition_parts = out / 'partitions'
+        assert (partition_parts / 'deviceinfo.img').is_file()
+        assert (partition_parts / 'deviceinfo.img').stat().st_size == 512 * 1024
+        assert images.sha256(partition_parts / 'deviceinfo.img') == images.sha256(args.platform / 'deviceinfo.img')
+        partition_xml = (partition_parts / 'emmc_partitions.xml').read_text(encoding='utf-8')
+        assert 'PartitionName="deviceinfo"' in partition_xml and 'Start="46M"' in partition_xml
+        assert 'PartitionName="rootfs"' in partition_xml and 'Start="50M"' in partition_xml
         # The retained package must survive a stale module, even with the same release.
         before = images.sha256(out / 'SHA256SUMS')
         bad = root / 'bad.raw'

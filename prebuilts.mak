@@ -1,5 +1,24 @@
 .PHONY: prebuilts_compose
 
+# The MV200 eMMC deviceinfo partition (p7) carries a standalone 512 KiB image.
+# Real factory values live in the git-ignored build/deviceinfo.local; the
+# checked-in configs/deviceinfo.example is only a placeholder.
+ifneq ($(strip $(HISTB_DEVICEINFO_TOOL)),)
+DEVICEINFO_TOOL := $(HISTB_DEVICEINFO_TOOL)
+else ifneq ($(strip $(HISTB_WORKSPACE_ROOT)),)
+DEVICEINFO_TOOL := $(HISTB_WORKSPACE_ROOT)/scripts/deviceinfo.py
+else
+DEVICEINFO_TOOL := $(abspath $(SDK_DIR)/../scripts/deviceinfo.py)
+endif
+
+ifneq ($(strip $(HISTB_DEVICEINFO_INPUT)),)
+DEVICEINFO_INPUT := $(HISTB_DEVICEINFO_INPUT)
+else ifneq ($(wildcard $(abspath $(SDK_DIR)/../build/deviceinfo.local)),)
+DEVICEINFO_INPUT := $(abspath $(SDK_DIR)/../build/deviceinfo.local)
+else
+DEVICEINFO_INPUT := $(abspath $(SDK_DIR)/../configs/deviceinfo.example)
+endif
+
 ifeq ($(CFG_HI_ADVCA_TYPE),VERIMATRIX)
     BOOTARGS_ADVCA := _vmx_advanced
 else ifeq ($(CFG_HI_ADVCA_TYPE),VERIMATRIX_ULTRA)
@@ -113,6 +132,11 @@ endif
 
 ifeq ($(CFG_HI_EMMC_SUPPORT),y)
 	$(AT)test -d $(HI_EMMC_IMAGE_DIR) || mkdir -p $(HI_EMMC_IMAGE_DIR)
+ifeq ($(CFG_HI_CHIP_TYPE),hi3798mv200)
+	$(AT)test -f $(DEVICEINFO_TOOL) || (echo "ERROR: missing deviceinfo generator: $(DEVICEINFO_TOOL)" >&2; exit 1)
+	$(AT)test -f $(DEVICEINFO_INPUT) || (echo "ERROR: missing deviceinfo input: $(DEVICEINFO_INPUT)" >&2; exit 1)
+	$(AT)python3 $(DEVICEINFO_TOOL) generate --input $(DEVICEINFO_INPUT) --output $(HI_EMMC_IMAGE_DIR)/deviceinfo.img
+endif
 	$(AT)test ! -f $(EMMC_PARTITIONS) || cp -f $(EMMC_PARTITIONS) $(HI_EMMC_IMAGE_DIR)/
 	$(AT)cp -f $(HI_PREBUILTS_DIR)/logo.img         $(HI_EMMC_IMAGE_DIR)/
 	$(AT)cp -f $(HI_PREBUILTS_DIR)/baseparam.img    $(HI_EMMC_IMAGE_DIR)/
@@ -128,6 +152,11 @@ endif
 
 ifeq ($(CFG_HI_SPI_SUPPORT)_$(CFG_HI_EMMC_SUPPORT),y_y)
 	$(AT)test -d $(HI_SPI_EMMC_IMAGE_DIR) || mkdir -p $(HI_SPI_EMMC_IMAGE_DIR)
+ifeq ($(CFG_HI_CHIP_TYPE),hi3798mv200)
+	$(AT)test -f $(DEVICEINFO_TOOL) || (echo "ERROR: missing deviceinfo generator: $(DEVICEINFO_TOOL)" >&2; exit 1)
+	$(AT)test -f $(DEVICEINFO_INPUT) || (echo "ERROR: missing deviceinfo input: $(DEVICEINFO_INPUT)" >&2; exit 1)
+	$(AT)python3 $(DEVICEINFO_TOOL) generate --input $(DEVICEINFO_INPUT) --output $(HI_SPI_EMMC_IMAGE_DIR)/deviceinfo.img
+endif
 	$(AT)test ! -f $(SPI_EMMC_PARTITIONS) || cp -f $(SPI_EMMC_PARTITIONS) $(HI_SPI_EMMC_IMAGE_DIR)/
 	$(AT)cp -f $(HI_PREBUILTS_DIR)/logo.img         $(HI_SPI_EMMC_IMAGE_DIR)/
 	$(AT)cp -f $(HI_PREBUILTS_DIR)/baseparam.img    $(HI_SPI_EMMC_IMAGE_DIR)/

@@ -7,10 +7,10 @@ s=(ROOT/'scripts/kernel612/runtime/init').read_text()
 a=s.index('select_root_device()\n{');b=s.index('\n}',a)+2
 func=s[a:b]
 bb=ROOT/'out/hi3798mv200_6.12/initramfs-build/busybox-1_26_2/busybox'
-for args,expected,ok in [([], '/dev/mmcblk0p7', True),
+for args,expected,ok in [([], '/dev/mmcblk0p8', True),
     (['console=ttyAMA0','root=/dev/mmcblk1p2','rootwait'], '/dev/mmcblk1p2', True),
     (['root=/dev/sda2'], '/dev/sda2', True),
-    (['root=/dev/mmcblk0p7','root=/dev/mmcblk1p2'], '/dev/mmcblk1p2', True),
+    (['root=/dev/mmcblk0p8','root=/dev/mmcblk1p2'], '/dev/mmcblk1p2', True),
     (['root='], '', False),(['root=UUID=unsupported'], '', False)]:
     r=subprocess.run(['qemu-aarch64-static',str(bb),'sh','-c',func+'\nselect_root_device "$@"','test',*args],capture_output=True,text=True)
     assert (r.returncode==0)==ok,(args,r.returncode,r.stderr)

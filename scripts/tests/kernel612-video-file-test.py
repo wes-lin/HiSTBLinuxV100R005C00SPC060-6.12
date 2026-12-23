@@ -39,7 +39,7 @@ mock = r'''
 #define VOID void
 struct file { int f_flags; loff_t f_pos; };
 static int fault, calls;
-static const char *saved_command_line = "console=tty0 root=/dev/mmcblk0p7";
+static const char *saved_command_line = "console=tty0 root=/dev/mmcblk0p8";
 #define min(a,b) ((a) < (b) ? (a) : (b))
 static ssize_t kernel_read(struct file *f, void *buf, size_t len, loff_t *pos)
 { (void)f; calls++; if (fault) return -EIO; memset(buf, 42, len); *pos += len; return len; }

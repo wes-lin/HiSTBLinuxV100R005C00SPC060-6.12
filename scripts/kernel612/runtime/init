@@ -3,12 +3,12 @@
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 BB=/bin/busybox
 NEWROOT=/newroot
-ROOTDEV=/dev/mmcblk0p7
+ROOTDEV=/dev/mmcblk0p8
 
 # Keep eMMC as the default; explicit root= selects the matching system.
 select_root_device()
 {
-    selected=/dev/mmcblk0p7
+    selected=/dev/mmcblk0p8
     for arg in "$@"; do
         case "$arg" in root=*) selected=${arg#root=} ;; esac
     done

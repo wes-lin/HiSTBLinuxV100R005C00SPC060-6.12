@@ -4,6 +4,7 @@
 # There is exactly one source of truth for the resize logic:
 #   runtime/histb-resize-root   POSIX sh core (eMMC / TF / USB detection)
 #   runtime/histb-mbr-grow.c    MBR update + BLKPG online partition resize
+#   runtime/histb-deviceinfo.c  eMMC p7 deviceinfo reader/writer/MAC setter
 #
 # This script cross-compiles the helper for both userlands, builds a static
 # resize2fs for each (EmuELEC ships neither resize2fs nor e2fsck), and installs
@@ -50,6 +51,7 @@ done
 
 [[ -f "${RUNTIME_DIR}/histb-resize-root" ]] || die "missing resize core: ${RUNTIME_DIR}/histb-resize-root"
 [[ -f "${RUNTIME_DIR}/histb-mbr-grow.c" ]] || die "missing helper source: ${RUNTIME_DIR}/histb-mbr-grow.c"
+[[ -f "${RUNTIME_DIR}/histb-deviceinfo.c" ]] || die "missing helper source: ${RUNTIME_DIR}/histb-deviceinfo.c"
 [[ -x "${AARCH64_CC}" ]] || die "missing aarch64 compiler: ${AARCH64_CC}"
 [[ -x "${ARMHF_CC}" ]] || die "missing armhf compiler: ${ARMHF_CC}"
 
@@ -96,6 +98,12 @@ echo "==> compiling histb-mbr-grow"
 "${AARCH64_STRIP}" "${OUT}/histb-mbr-grow.aarch64"
 "${ARMHF_STRIP}" "${OUT}/histb-mbr-grow.armhf"
 
+echo "==> compiling histb-deviceinfo"
+"${AARCH64_CC}" -O2 -static -Wall -Wextra -o "${OUT}/histb-deviceinfo.aarch64" "${RUNTIME_DIR}/histb-deviceinfo.c"
+"${ARMHF_CC}" -O2 -static -Wall -Wextra -o "${OUT}/histb-deviceinfo.armhf" "${RUNTIME_DIR}/histb-deviceinfo.c"
+"${AARCH64_STRIP}" "${OUT}/histb-deviceinfo.aarch64"
+"${ARMHF_STRIP}" "${OUT}/histb-deviceinfo.armhf"
+
 cp "${AARCH64_RESIZE2FS}" "${OUT}/resize2fs.aarch64"
 cp "${ARMHF_RESIZE2FS}" "${OUT}/resize2fs.armhf"
 "${AARCH64_STRIP}" "${OUT}/resize2fs.aarch64"
@@ -104,22 +112,30 @@ cp "${ARMHF_RESIZE2FS}" "${OUT}/resize2fs.armhf"
 echo "==> installing into Debian rootfs overlay (AArch64)"
 install -D -m 0755 "${RUNTIME_DIR}/histb-resize-root" "${DEBIAN_ROOT}/usr/sbin/histb-resize-root"
 install -D -m 0755 "${OUT}/histb-mbr-grow.aarch64" "${DEBIAN_ROOT}/usr/sbin/histb-mbr-grow"
+install -D -m 0755 "${OUT}/histb-deviceinfo.aarch64" "${DEBIAN_ROOT}/usr/sbin/histb-deviceinfo"
 
 echo "==> installing into EmuELEC rootfs overlay (AArch64, mv200)"
 install -D -m 0755 "${RUNTIME_DIR}/histb-resize-root" "${EMUELEC_OVERLAY}/usr/sbin/histb-resize-root"
 install -D -m 0755 "${OUT}/histb-mbr-grow.aarch64" "${EMUELEC_OVERLAY}/usr/sbin/histb-mbr-grow"
+install -D -m 0755 "${OUT}/histb-deviceinfo.aarch64" "${EMUELEC_OVERLAY}/usr/sbin/histb-deviceinfo"
 install -D -m 0755 "${OUT}/resize2fs.aarch64" "${EMUELEC_OVERLAY}/usr/sbin/resize2fs"
 
 echo "==> staging both arches for per-target selection"
 install -D -m 0755 "${OUT}/histb-mbr-grow.aarch64" "${EMUELEC_BIN_DIR}/histb-mbr-grow.aarch64"
 install -D -m 0755 "${OUT}/histb-mbr-grow.armhf" "${EMUELEC_BIN_DIR}/histb-mbr-grow.armhf"
+install -D -m 0755 "${OUT}/histb-deviceinfo.aarch64" "${EMUELEC_BIN_DIR}/histb-deviceinfo.aarch64"
+install -D -m 0755 "${OUT}/histb-deviceinfo.armhf" "${EMUELEC_BIN_DIR}/histb-deviceinfo.armhf"
 install -D -m 0755 "${OUT}/resize2fs.aarch64" "${EMUELEC_BIN_DIR}/resize2fs.aarch64"
 install -D -m 0755 "${OUT}/resize2fs.armhf" "${EMUELEC_BIN_DIR}/resize2fs.armhf"
 
 echo "==> result"
 file "${DEBIAN_ROOT}/usr/sbin/histb-mbr-grow" \
+     "${DEBIAN_ROOT}/usr/sbin/histb-deviceinfo" \
      "${EMUELEC_OVERLAY}/usr/sbin/histb-mbr-grow" \
+     "${EMUELEC_OVERLAY}/usr/sbin/histb-deviceinfo" \
      "${EMUELEC_OVERLAY}/usr/sbin/resize2fs"
 sha256sum "${RUNTIME_DIR}/histb-resize-root" \
           "${DEBIAN_ROOT}/usr/sbin/histb-resize-root" \
-          "${EMUELEC_OVERLAY}/usr/sbin/histb-resize-root"
+          "${EMUELEC_OVERLAY}/usr/sbin/histb-resize-root" \
+          "${DEBIAN_ROOT}/usr/sbin/histb-deviceinfo" \
+          "${EMUELEC_OVERLAY}/usr/sbin/histb-deviceinfo"
