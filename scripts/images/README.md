@@ -16,9 +16,11 @@ python3 scripts/images/package.py --system debian \
 
 输出只有：
 
-- `partitions/`：`emmc_partitions.xml`、fastboot、bootargs、内核、板级参数、
-  p7 `deviceinfo.img`（512 KiB，其余 4 MiB 填 `0xFF`）及
-  `rootfs.ext4`。rootfs 是 Android sparse，零块显式 FILL，RAW 单块最大 4 MiB。
+- `partitions/`：`emmc_partitions.xml`、fastboot、bootargs（`bootargs.bin` 与
+  `bootargs-force-emmc.bin`）、内核、板级参数、p7 `deviceinfo.img`（512 KiB，其余
+  4 MiB 填 `0xFF`）及 `rootfs.ext4`。同时携带两份启动参数文本
+  `emmc_bootargs.txt`、`emmc_bootargs_force_emmc.txt`。rootfs 是 Android sparse，
+  零块显式 FILL，RAW 单块最大 4 MiB。
 - `<system>-mv200.img`：唯一的 USB/TF 通用整盘镜像；不另生成 usb/tf 命名的副本。
   MBR + 64 MiB FAT32 `HISTBBOOT`（`HIKERNEL.BIN`）+ ext4 `SYSTEM`。
   p1 只存放约 14 MiB 的内核；64 MiB 是保持 FAT32 规范（≥65525 簇）的最小
@@ -26,8 +28,20 @@ python3 scripts/images/package.py --system debian \
 - `manifest.json`、`README.txt`、`SHA256SUMS` 和镜像校验文件。
 
 同一个规范化 rootfs 同时用于分区包和整盘镜像：根挂载按 UUID，首次启动扩容核心
-直接取 SDK runtime 源码。系统适配器负责启用 systemd/BusyBox 薄包装并安装目标架构
-的 `histb-mbr-grow`、`resize2fs`、`histb-deviceinfo`，打包器不执行目标二进制。
+直接取 SDK runtime 源码。系统适配器负责启用 systemd/BusyBox 薄包装并准备目标架构
+的 `histb-mbr-grow`、`resize2fs`、`histb-deviceinfo` 等文件，打包器不执行目标二进制。
+
+打包器自身会对每个系统的 rootfs 做规范化并注入公共组件（`normalize()`）：
+
+- `/usr/sbin/histb-resize-root`（0755）：公共首次启动扩容核心，同时调用
+  `histb-system-switch restore` 恢复默认启动顺序；
+- `/usr/sbin/histb-system-switch`（0755）：一次性启动介质切换工具
+  （`status | switch | restore`）；
+- `/etc/histb-bootargs-auto.bin`、`/etc/histb-bootargs-force-emmc.bin`（0644）：
+  由公共包的两份 64 KiB bootargs 镜像复制而来。
+
+因此系统适配器不需要再自行复制或安装上述共享文件，只需保证 rootfs 可启动、
+扩容服务已启用并带有目标架构的辅助二进制。
 
 发布前检查：模块和配置逐文件对比公共包、扩容 inode、e2fsck、sparse 往返、MBR
 布局、FAT 内核读回及 p2 完整哈希；失败保留原发布目录，输入 rootfs 不被修改。
@@ -56,3 +70,11 @@ python3 scripts/tests/image-package-test.py --rootfs /path/to/adapted-debian.raw
 日常构建可用 SDK 的 `make -f Makefile.systems` 配置 `SYSTEMS`、`OUTPUTS`，
 见 [统一构建](../../docs/build.md)。选择发布类型时会整体替换对应发布目录，
 此前未选择的类型不保留在该目录中；输入 rootfs 和其他系统的发布目录不修改。
+
+公共镜像工具测试：
+
+```sh
+python3 scripts/tests/image-package-test.py --rootfs /path/to/adapted-debian.raw \
+  --emuelec-rootfs /path/to/assembled-emuelec.ext4
+python3 scripts/tests/kernel612-system-switch-test.py
+```
