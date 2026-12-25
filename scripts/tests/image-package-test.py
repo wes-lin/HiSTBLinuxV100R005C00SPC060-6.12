@@ -65,6 +65,18 @@ def main():
         core = root / 'resize-core'
         images.image_file(raw, '/usr/sbin/histb-resize-root', core)
         assert images.sha256(core) == images.sha256(images.RUNTIME / 'histb-resize-root')
+        # Shared one-shot boot-medium switch and both 64 KiB env images.
+        switch_meta = run('debugfs', '-R', 'stat /usr/sbin/histb-system-switch', raw).stdout
+        assert 'Mode:  0755' in switch_meta
+        switch = root / 'system-switch'
+        images.image_file(raw, '/usr/sbin/histb-system-switch', switch)
+        assert images.sha256(switch) == images.sha256(images.RUNTIME / 'histb-system-switch')
+        for target, name in (('/etc/histb-bootargs-auto.bin', 'bootargs.bin'),
+                             ('/etc/histb-bootargs-force-emmc.bin', 'bootargs-force-emmc.bin')):
+            blob = root / name
+            images.image_file(raw, target, blob)
+            assert blob.stat().st_size == 64 * 1024
+            assert images.sha256(blob) == images.sha256(args.platform / name)
         root_fstab = run('debugfs', '-R', 'cat /etc/fstab', raw).stdout
         assert 'UUID=' + meta['rootfs_uuid'] in root_fstab and '/dev/mmcblk0p7' not in root_fstab
         # The eMMC partition package ships the p7 deviceinfo record and a p8

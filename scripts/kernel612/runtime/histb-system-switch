@@ -1,0 +1,124 @@
+#!/bin/sh
+# histb-system-switch - one-shot boot-medium switch for Hi3798MV200.
+#
+# The eMMC bootargs partition (p2) holds one 64 KiB environment image.  The
+# default image boots USB, then TF, then eMMC.  Choosing "switch to external"
+# restores that default image; choosing "switch to internal" writes the
+# eMMC-only image so the next boot picks the internal system even with a TF
+# card or USB stick inserted.  The internal system restores the default image
+# during its own boot, so a switch is one-shot: later reboots follow the
+# normal USB -> TF -> eMMC order again.
+set -eu
+
+BOOTARGS_PART=${HISTB_SWITCH_BOOTARGS_PART:-/dev/mmcblk0p2}
+AUTO_BOOTARGS=${HISTB_SWITCH_AUTO_BOOTARGS:-/etc/histb-bootargs-auto.bin}
+EMMC_BOOTARGS=${HISTB_SWITCH_EMMC_BOOTARGS:-/etc/histb-bootargs-force-emmc.bin}
+CMDLINE=${HISTB_SWITCH_CMDLINE:-/proc/cmdline}
+
+current_medium()
+{
+    root=
+    if [ -r "${CMDLINE}" ]; then
+        for arg in $(cat "${CMDLINE}"); do
+            case "${arg}" in
+                root=*) root=${arg#root=} ;;
+            esac
+        done
+    fi
+    case "${root}" in
+        /dev/mmcblk0p8|/dev/mmcblk0) echo internal ;;
+        /dev/mmcblk1p2|/dev/sda2) echo external ;;
+        *) echo unknown ;;
+    esac
+}
+
+part_digest()
+{
+    dd if="${BOOTARGS_PART}" bs=64K count=1 2>/dev/null | sha256sum | awk '{print $1}'
+}
+
+file_digest()
+{
+    sha256sum "$1" | awk '{print $1}'
+}
+
+validate_blob()
+{
+    [ -f "$1" ] || { echo "missing bootargs image: $1" >&2; exit 1; }
+    size=$(stat -c %s "$1" 2>/dev/null || wc -c <"$1")
+    [ "${size}" = 65536 ] || {
+        echo "invalid bootargs image size: $1 (${size} bytes)" >&2
+        exit 1
+    }
+}
+
+write_bootargs()
+{
+    validate_blob "$1"
+    [ -e "${BOOTARGS_PART}" ] || {
+        echo "bootargs partition missing: ${BOOTARGS_PART}" >&2
+        exit 1
+    }
+    dd if="$1" of="${BOOTARGS_PART}" bs=64K count=1 2>/dev/null
+    sync
+    [ "$(part_digest)" = "$(file_digest "$1")" ] || {
+        echo "bootargs write verification failed: ${BOOTARGS_PART}" >&2
+        exit 1
+    }
+}
+
+reboot_now()
+{
+    sync
+    if [ -n "${HISTB_SWITCH_REBOOT:-}" ]; then
+        # Test hook: never reboot a build host during off-device checks.
+        ${HISTB_SWITCH_REBOOT}
+        return
+    fi
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl reboot --no-block 2>/dev/null || reboot
+    else
+        reboot
+    fi
+}
+
+case "${1:-}" in
+    status)
+        echo "medium=$(current_medium)"
+        ;;
+    switch)
+        medium=$(current_medium)
+        case "${medium}" in
+            internal)
+                validate_blob "${AUTO_BOOTARGS}"
+                if [ "$(part_digest)" != "$(file_digest "${AUTO_BOOTARGS}")" ]; then
+                    write_bootargs "${AUTO_BOOTARGS}"
+                fi
+                echo "switching to external system"
+                ;;
+            external)
+                write_bootargs "${EMMC_BOOTARGS}"
+                echo "switching to internal system"
+                ;;
+            *)
+                echo "cannot determine current boot medium" >&2
+                exit 1
+                ;;
+        esac
+        reboot_now
+        ;;
+    restore)
+        # Runs on internal boot: clear a pending one-shot force-eMMC image so
+        # later reboots return to the default USB -> TF -> eMMC order.
+        [ "$(current_medium)" = internal ] || exit 0
+        [ -e "${BOOTARGS_PART}" ] || exit 0
+        [ -f "${AUTO_BOOTARGS}" ] && [ -f "${EMMC_BOOTARGS}" ] || exit 0
+        if [ "$(part_digest)" = "$(file_digest "${EMMC_BOOTARGS}")" ]; then
+            write_bootargs "${AUTO_BOOTARGS}"
+        fi
+        ;;
+    *)
+        echo "usage: $0 {status|switch|restore}" >&2
+        exit 2
+        ;;
+esac

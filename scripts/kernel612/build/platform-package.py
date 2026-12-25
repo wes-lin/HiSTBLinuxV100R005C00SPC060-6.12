@@ -70,6 +70,11 @@ bootargs = sdk / 'configs/hi3798mv200/prebuilts/emmc_bootargs.txt'
 shutil.copy2(bootargs, out / 'emmc_bootargs.txt')
 subprocess.run([str(sdk / 'tools/linux/utils/bin/mkbootargs'), '-s', '64', '-r',
                 str(bootargs), '-o', str(out / 'bootargs.bin')], check=True)
+# One-shot internal-boot override: skip USB/TF and boot the eMMC root directly.
+force_bootargs = sdk / 'configs/hi3798mv200/prebuilts/emmc_bootargs_force_emmc.txt'
+shutil.copy2(force_bootargs, out / 'emmc_bootargs_force_emmc.txt')
+subprocess.run([str(sdk / 'tools/linux/utils/bin/mkbootargs'), '-s', '64', '-r',
+                str(force_bootargs), '-o', str(out / 'bootargs-force-emmc.bin')], check=True)
 for name, source in [('kernel.config', kernel / '.config'), ('System.map', kernel / 'System.map'),
                      ('hi3798mv200-hisielec.dtb', probe / 'hi3798mv200-hisielec.dtb')]:
     shutil.copy2(source, out / name)

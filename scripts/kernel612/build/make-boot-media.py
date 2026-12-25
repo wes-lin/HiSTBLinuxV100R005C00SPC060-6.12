@@ -132,8 +132,10 @@ def read_image_file(image: Path, path: str) -> str:
     return result.stdout
 
 
-def write_image_file(image: Path, path: str, content: str, mode: int = 0o100644) -> None:
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
+def write_image_file(image: Path, path: str, content: str | bytes, mode: int = 0o100644) -> None:
+    binary = isinstance(content, (bytes, bytearray))
+    kwargs = {} if binary else {"encoding": "utf-8"}
+    with tempfile.NamedTemporaryFile("wb" if binary else "w", delete=False, **kwargs) as handle:
         handle.write(content)
         temp_name = handle.name
     try:

@@ -69,20 +69,35 @@ def check(candidate):
     if b"hisilicon,boot-logo-handoff" not in (candidate / "fastboot.bin").read_bytes():
         raise ValueError("common bootloader lacks Logo handoff support")
     config = (candidate / "kernel.config").read_text().splitlines()
-    entries = dict(line.split("=", 1) for line in (candidate / "emmc_bootargs.txt").read_text().splitlines() if "=" in line)
-    command = entries["bootcmd"]
-    if not command.index("fatload usb") < command.index("fatload mmc") < command.index("mmc read"):
-        raise ValueError("boot order must be USB, TF, eMMC")
-    for name, device in (("bootargs", "/dev/mmcblk0p8"),
-                         ("bootargs_emmc", "/dev/mmcblk0p8"),
-                         ("bootargs_tf", "/dev/mmcblk1p2"), ("bootargs_usb", "/dev/sda2")):
-        if "root=" + device not in entries[name].split():
-            raise ValueError("incorrect root device in " + name)
-    for name in ("bootargs", "bootargs_emmc", "bootargs_tf", "bootargs_usb"):
-        tokens = entries[name].split()
-        layout = next((token for token in tokens if token.startswith("blkdevparts=")), "")
-        if ",4M(deviceinfo),-(rootfs)" not in layout:
-            raise ValueError("blkdevparts must add the p7 deviceinfo partition in " + name)
+    # Both env images are generated from checked-in text descriptions: the
+    # default USB -> TF -> eMMC boot order and the one-shot eMMC-only override.
+    for name, forced in (("emmc_bootargs.txt", False),
+                         ("emmc_bootargs_force_emmc.txt", True)):
+        entries = dict(line.split("=", 1) for line in (candidate / name).read_text().splitlines() if "=" in line)
+        command = entries["bootcmd"]
+        if forced:
+            if "fatload" in command or "mmc read" not in command or "${bootargs_emmc}" not in command:
+                raise ValueError("forced bootargs must skip USB/TF and boot eMMC directly")
+        elif not command.index("fatload usb") < command.index("fatload mmc") < command.index("mmc read"):
+            raise ValueError("boot order must be USB, TF, eMMC")
+        for key, device in (("bootargs", "/dev/mmcblk0p8"),
+                            ("bootargs_emmc", "/dev/mmcblk0p8"),
+                            ("bootargs_tf", "/dev/mmcblk1p2"), ("bootargs_usb", "/dev/sda2")):
+            if "root=" + device not in entries[key].split():
+                raise ValueError("incorrect root device in " + key)
+        for key in ("bootargs", "bootargs_emmc", "bootargs_tf", "bootargs_usb"):
+            tokens = entries[key].split()
+            layout = next((token for token in tokens if token.startswith("blkdevparts=")), "")
+            if ",4M(deviceinfo),-(rootfs)" not in layout:
+                raise ValueError("blkdevparts must add the p7 deviceinfo partition in " + key)
+    blobs = []
+    for name in ("bootargs.bin", "bootargs-force-emmc.bin"):
+        blob = candidate / name
+        if not blob.is_file() or blob.stat().st_size != 64 * 1024:
+            raise ValueError("common package lacks the 64 KiB " + name)
+        blobs.append(blob.read_bytes())
+    if blobs[0] == blobs[1]:
+        raise ValueError("default and forced bootargs images must differ")
     # The p7 deviceinfo record is 512 KiB filled with 0xFF; only its structure
     # is checked here so a placeholder (all-F) MAC still validates.
     deviceinfo = candidate / "deviceinfo.img"

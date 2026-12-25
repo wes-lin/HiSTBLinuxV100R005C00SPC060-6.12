@@ -176,7 +176,7 @@ def validate_rootfs(raw, candidate, system, workspace):
     return release
 
 
-def normalize(raw, workspace):
+def normalize(raw, workspace, candidate):
     run('python3', Path(__file__).with_name('ext4_resize.py'), '--repair', raw)
     run('e2fsck', '-fn', raw)
     run('tune2fs', '-L', 'SYSTEM', raw)
@@ -195,6 +195,19 @@ def normalize(raw, workspace):
     metadata = run('debugfs', '-R', 'stat ' + script, raw).stdout
     if not re.search(r'Mode:\s+0755\b', metadata):
         raise ValueError('shared resize core is not executable')
+    # One-shot boot-medium switch, shared by every system: the helper, the
+    # default USB -> TF -> eMMC env image and the eMMC-only override image.
+    switch = root_path(raw, '/usr/sbin/histb-system-switch')
+    media.write_image_file(raw, switch, (RUNTIME / 'histb-system-switch').read_text(), 0o100755)
+    metadata = run('debugfs', '-R', 'stat ' + switch, raw).stdout
+    if not re.search(r'Mode:\s+0755\b', metadata):
+        raise ValueError('shared system switch is not executable')
+    for target, name in (('/etc/histb-bootargs-auto.bin', 'bootargs.bin'),
+                         ('/etc/histb-bootargs-force-emmc.bin', 'bootargs-force-emmc.bin')):
+        data = (candidate / name).read_bytes()
+        if len(data) != 64 * 1024:
+            raise ValueError(name + ' must be 64 KiB')
+        media.write_image_file(raw, root_path(raw, target), data, 0o100644)
     run('e2fsck', '-fn', raw)
     return uuid
 
@@ -206,7 +219,8 @@ def partition_package(raw, candidate, board, destination):
         if not source.is_file():
             raise ValueError('board artifact missing: ' + str(source))
         shutil.copy2(source, destination / name)
-    for name in ('fastboot.bin', 'hi_kernel.bin', 'bootargs.bin', 'emmc_bootargs.txt'):
+    for name in ('fastboot.bin', 'hi_kernel.bin', 'bootargs.bin', 'emmc_bootargs.txt',
+                 'bootargs-force-emmc.bin', 'emmc_bootargs_force_emmc.txt'):
         shutil.copy2(candidate / name, destination / name)
     # p7 deviceinfo is part of the common package; a board override wins.
     deviceinfo = candidate / 'deviceinfo.img'
@@ -481,7 +495,7 @@ def package(args):
         # they gate every output and feed the manifest, so this cannot be
         # conditional on the rootfs length.
         release = validate_rootfs(raw, candidate, args.system, workspace)
-        uuid = normalize(raw, workspace)
+        uuid = normalize(raw, workspace, candidate)
         checks = ['e2fsck', 'resize inode', 'matching module bytes']
         # ROM payloads belong to the removable media only.  The ROM-free raw
         # image feeds the eMMC partition package, the published raw rootfs and
