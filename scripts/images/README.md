@@ -35,10 +35,8 @@ python3 scripts/images/package.py --system debian \
 
 打包器自身会对每个系统的 rootfs 做规范化并注入公共组件（`normalize()`）：
 
-- `/usr/sbin/histb-resize-root`（0755）：公共首次启动扩容核心，同时调用
-  `histb-system-switch restore` 恢复默认启动顺序；
-- `/usr/sbin/histb-system-switch`（0755）：一次性启动介质切换工具
-  （`status | switch | restore`）；
+- `/usr/sbin/histb-resize-root`（0755）：公共首次启动扩容核心；
+- `/usr/sbin/histb-system-switch`（0755）：启动介质切换工具（`status | switch`）；
 - `/etc/histb-bootargs-auto.bin`、`/etc/histb-bootargs-force-emmc.bin`（0644）：
   由公共包的两份 64 KiB bootargs 镜像复制而来。
 

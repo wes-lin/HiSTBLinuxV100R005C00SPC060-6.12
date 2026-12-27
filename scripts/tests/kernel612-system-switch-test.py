@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Off-device contract test for the one-shot boot-medium switch helper.
+"""Off-device contract test for the persistent boot-medium switch helper.
 
 Uses the helper's environment overrides so no device is touched: the bootargs
 "partition" is a temporary regular file, /proc/cmdline is a temporary file and
@@ -71,20 +71,27 @@ with tempfile.TemporaryDirectory(prefix='histb-switch-') as name:
     assert part.read_bytes() == EMMC
     assert rebooted.is_file()
 
-    # One-shot restore on the next internal boot: back to the default image.
-    result = run('restore', '/dev/mmcblk0p8')
+    # The choice is persistent: an internal boot keeps the eMMC-only image.
+    part.write_bytes(EMMC)
+    result = run('status', '/dev/mmcblk0p8')
+    assert result.returncode == 0 and result.stdout.strip() == 'medium=internal'
+    assert part.read_bytes() == EMMC
+
+    # Switching back to external restores the default USB -> TF -> eMMC image.
+    rebooted.unlink()
+    result = run('switch', '/dev/mmcblk0p8')
     assert result.returncode == 0, result.stderr
+    assert part.read_bytes() == AUTO
+    assert rebooted.is_file()
+
+    # There is no automatic restore command any more.
+    result = run('restore', '/dev/mmcblk0p8')
+    assert result.returncode != 0 and 'usage:' in result.stderr
     assert part.read_bytes() == AUTO
 
-    # Restore must be a no-op on an external boot and when already default.
-    part.write_bytes(EMMC)
-    result = run('restore', '/dev/mmcblk1p2')
-    assert result.returncode == 0, result.stderr
-    assert part.read_bytes() == EMMC
-    part.write_bytes(AUTO)
-    result = run('restore', '/dev/mmcblk0p8')
-    assert result.returncode == 0, result.stderr
-    assert part.read_bytes() == AUTO
+    # The shared resize core must not reset the switch on internal boot.
+    resize = (SDK / 'scripts/kernel612/runtime/histb-resize-root').read_text()
+    assert 'histb-system-switch' not in resize
 
     # A short or missing blob is rejected without touching the partition.
     short = root / 'short.bin'
@@ -106,4 +113,4 @@ with tempfile.TemporaryDirectory(prefix='histb-switch-') as name:
     result = run('switch', '/dev/unknown')
     assert result.returncode != 0 and 'cannot determine current boot medium' in result.stderr
 
-print('PASS: one-shot boot-medium switch writes the right image, reboots once and restores on internal boot')
+print('PASS: persistent boot-medium switch writes the chosen image and keeps it across reboots')

@@ -10,7 +10,7 @@ Hi3798MV200 的三个系统共用 SDK `histb-common-v1`，版本为 `6.12.0-YYYY
 - 启动模板唯一来源为 `configs/hi3798mv200/prebuilts/emmc_bootargs.txt`。
   启动顺序 USB → TF → eMMC，根分区分别为 `/dev/sda2`、`/dev/mmcblk1p2`、`/dev/mmcblk0p8`。
   eMMC p7 为 4 MiB deviceinfo 分区（46 MiB 起，512 KiB 记录），`common-profile.py` 同时校验其镜像。
-- 一次性强制从 eMMC 启动的覆盖模板为
+- eMMC 启动覆盖模板为
   `configs/hi3798mv200/prebuilts/emmc_bootargs_force_emmc.txt`；`platform-package.py`
   为两份模板分别生成 64 KiB 的 `bootargs.bin` 与 `bootargs-force-emmc.bin`，
   `common-profile.py` 校验两者均存在且内容不同。
@@ -23,19 +23,18 @@ Hi3798MV200 的三个系统共用 SDK `histb-common-v1`，版本为 `6.12.0-YYYY
   fastboot 分区。`common-profile.py` 校验变体数量、SHA-256 和各自嵌入的 reg 表。
 - USB/TF 镜像卷标统一为 `HISTBBOOT`、`SYSTEM`；根分区和文件系统使用公共首启扩容核心。
 
-## 一次性系统切换
+## 系统切换
 
 公共打包器 `scripts/images/package.py` 给每个系统 rootfs 注入：
 
-- `/usr/sbin/histb-system-switch`（0755）：`status | switch | restore`。根据
+- `/usr/sbin/histb-system-switch`（0755）：`status | switch`。根据
   `/proc/cmdline` 的 `root=` 判断当前处于内部（eMMC p8）或外部（TF/USB p2）介质；
   `switch` 把 eMMC p2 改写为另一份 bootargs 镜像，读回 SHA-256 校验后重启。
 - `/etc/histb-bootargs-auto.bin`（0644）：默认 USB → TF → eMMC 镜像。
 - `/etc/histb-bootargs-force-emmc.bin`（0644）：强制从 eMMC 启动的镜像。
 
-公共启动核心 `/usr/sbin/histb-resize-root` 在每次启动开头调用
-`histb-system-switch restore`：当系统确实从内部介质启动时，发现 p2 仍是强制 eMMC
-镜像就恢复为默认镜像。因此切换只生效一次，之后重启重新遵循 USB → TF → eMMC 顺序。
+切换是持久的：p2 中写入的镜像在之后的重启中保持不变，直到下一次执行切换。
+公共启动核心 `/usr/sbin/histb-resize-root` 不再调用任何恢复逻辑。
 HisiELEC 关机菜单与 EmuELEC Quit 菜单调用 `histb-system-switch switch`；
 HisiELEC 通过 `runtime/system-switch-label.py` 把目标介质写入当前皮肤设置
 （`SystemSwitchTarget`），用于显示对应标签。

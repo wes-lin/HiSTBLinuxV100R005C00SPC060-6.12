@@ -195,8 +195,8 @@ def normalize(raw, workspace, candidate):
     metadata = run('debugfs', '-R', 'stat ' + script, raw).stdout
     if not re.search(r'Mode:\s+0755\b', metadata):
         raise ValueError('shared resize core is not executable')
-    # One-shot boot-medium switch, shared by every system: the helper, the
-    # default USB -> TF -> eMMC env image and the eMMC-only override image.
+    # Boot-medium switch, shared by every system: the helper, the default
+    # USB -> TF -> eMMC env image and the eMMC-only override image.
     switch = root_path(raw, '/usr/sbin/histb-system-switch')
     media.write_image_file(raw, switch, (RUNTIME / 'histb-system-switch').read_text(), 0o100755)
     metadata = run('debugfs', '-R', 'stat ' + switch, raw).stdout

@@ -1,13 +1,12 @@
 #!/bin/sh
-# histb-system-switch - one-shot boot-medium switch for Hi3798MV200.
+# histb-system-switch - persistent boot-medium switch for Hi3798MV200.
 #
 # The eMMC bootargs partition (p2) holds one 64 KiB environment image.  The
 # default image boots USB, then TF, then eMMC.  Choosing "switch to external"
-# restores that default image; choosing "switch to internal" writes the
+# writes that default image; choosing "switch to internal" writes the
 # eMMC-only image so the next boot picks the internal system even with a TF
-# card or USB stick inserted.  The internal system restores the default image
-# during its own boot, so a switch is one-shot: later reboots follow the
-# normal USB -> TF -> eMMC order again.
+# card or USB stick inserted.  The chosen image stays in p2 across reboots
+# until the user switches again.
 set -eu
 
 BOOTARGS_PART=${HISTB_SWITCH_BOOTARGS_PART:-/dev/mmcblk0p2}
@@ -107,18 +106,8 @@ case "${1:-}" in
         esac
         reboot_now
         ;;
-    restore)
-        # Runs on internal boot: clear a pending one-shot force-eMMC image so
-        # later reboots return to the default USB -> TF -> eMMC order.
-        [ "$(current_medium)" = internal ] || exit 0
-        [ -e "${BOOTARGS_PART}" ] || exit 0
-        [ -f "${AUTO_BOOTARGS}" ] && [ -f "${EMMC_BOOTARGS}" ] || exit 0
-        if [ "$(part_digest)" = "$(file_digest "${EMMC_BOOTARGS}")" ]; then
-            write_bootargs "${AUTO_BOOTARGS}"
-        fi
-        ;;
     *)
-        echo "usage: $0 {status|switch|restore}" >&2
+        echo "usage: $0 {status|switch}" >&2
         exit 2
         ;;
 esac

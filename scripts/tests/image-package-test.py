@@ -65,7 +65,7 @@ def main():
         core = root / 'resize-core'
         images.image_file(raw, '/usr/sbin/histb-resize-root', core)
         assert images.sha256(core) == images.sha256(images.RUNTIME / 'histb-resize-root')
-        # Shared one-shot boot-medium switch and both 64 KiB env images.
+        # Shared boot-medium switch and both 64 KiB env images.
         switch_meta = run('debugfs', '-R', 'stat /usr/sbin/histb-system-switch', raw).stdout
         assert 'Mode:  0755' in switch_meta
         switch = root / 'system-switch'

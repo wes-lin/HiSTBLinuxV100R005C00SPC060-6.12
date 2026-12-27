@@ -93,7 +93,7 @@ def check(candidate):
             raise ValueError("common bootloader variant header names another reg table: " + item["file"])
     config = (candidate / "kernel.config").read_text().splitlines()
     # Both env images are generated from checked-in text descriptions: the
-    # default USB -> TF -> eMMC boot order and the one-shot eMMC-only override.
+    # default USB -> TF -> eMMC boot order and the eMMC-only override.
     for name, forced in (("emmc_bootargs.txt", False),
                          ("emmc_bootargs_force_emmc.txt", True)):
         entries = dict(line.split("=", 1) for line in (candidate / name).read_text().splitlines() if "=" in line)

@@ -7,7 +7,7 @@
 ## 文档
 
 - [公共平台说明](docs/common-platform.md)：`histb-common-v1` 平台约束、启动介质顺序、
-  bootargs 与一次性系统切换、构建校验。
+  bootargs 与系统切换、构建校验。
 - [统一构建](docs/build.md)：SDK 的构建入口与工作区调度关系。
 - [Logo 连续交接](docs/fastboot-logo-handoff.md)：bootloader 保留 G0 启动图的条件与测试。
 - [内核补丁管理](patches/README.md)：6.12 内核补丁导出与应用流程。
@@ -40,7 +40,7 @@ bash build.sh all --plan
 ## 启动参数与平台产物
 
 - 启动顺序固定为 USB → TF → eMMC，模板位于
-  `configs/hi3798mv200/prebuilts/emmc_bootargs.txt`；一次性强制 eMMC 启动的覆盖模板为
+  `configs/hi3798mv200/prebuilts/emmc_bootargs.txt`；强制 eMMC 启动的覆盖模板为
   `emmc_bootargs_force_emmc.txt`。
 - 平台产物位于 `out/hi3798mv200_6.12/platform/bookworm/kernel-candidate/`，包含日期
   版本内核（`6.12.0-YYYYMMDD`）、DTB、模块、固件、bootloader、`bootargs.bin`、
