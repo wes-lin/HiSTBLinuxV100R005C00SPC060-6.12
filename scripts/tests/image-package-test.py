@@ -85,6 +85,15 @@ def main():
         assert (partition_parts / 'deviceinfo.img').is_file()
         assert (partition_parts / 'deviceinfo.img').stat().st_size == 512 * 1024
         assert images.sha256(partition_parts / 'deviceinfo.img') == images.sha256(args.platform / 'deviceinfo.img')
+        # Per-register fastboot images travel with the eMMC partition package.
+        fastboot_manifest = json.loads((partition_parts / 'fastboot/manifest.json').read_text())
+        assert fastboot_manifest['target'] == 'hi3798mv200'
+        assert len(fastboot_manifest['variants']) == len(list((SDK / 'source/boot/sysreg/hi3798mv200').glob('*.reg')))
+        for item in fastboot_manifest['variants']:
+            variant = partition_parts / 'fastboot' / item['file']
+            assert variant.is_file() and images.sha256(variant) == item['sha256']
+            assert images.sha256(variant) == images.sha256(args.platform / 'fastboot' / item['file'])
+        assert 'partitions/fastboot/' in (out / 'README.txt').read_text()
         partition_xml = (partition_parts / 'emmc_partitions.xml').read_text(encoding='utf-8')
         assert 'PartitionName="deviceinfo"' in partition_xml and 'Start="46M"' in partition_xml
         assert 'PartitionName="rootfs"' in partition_xml and 'Start="50M"' in partition_xml

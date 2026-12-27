@@ -44,7 +44,8 @@ bash build.sh all --plan
   `emmc_bootargs_force_emmc.txt`。
 - 平台产物位于 `out/hi3798mv200_6.12/platform/bookworm/kernel-candidate/`，包含日期
   版本内核（`6.12.0-YYYYMMDD`）、DTB、模块、固件、bootloader、`bootargs.bin`、
-  `bootargs-force-emmc.bin`、eMMC p7 `deviceinfo.img` 及校验清单。
+  `bootargs-force-emmc.bin`、eMMC p7 `deviceinfo.img`、每种 Hi3798MV200 DDR reg 表
+  对应的 `fastboot/<型号>.bin`（清单 `fastboot/manifest.json`）及校验清单。
 - 内核源码本地检出与补丁切换见 [patches/README.md](patches/README.md)。
 
 ## 注意

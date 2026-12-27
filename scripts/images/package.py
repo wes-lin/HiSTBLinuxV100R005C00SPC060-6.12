@@ -222,6 +222,13 @@ def partition_package(raw, candidate, board, destination):
     for name in ('fastboot.bin', 'hi_kernel.bin', 'bootargs.bin', 'emmc_bootargs.txt',
                  'bootargs-force-emmc.bin', 'emmc_bootargs_force_emmc.txt'):
         shutil.copy2(candidate / name, destination / name)
+    # One verified fastboot image per hi3798mv200 DDR reg table.  The eMMC
+    # partition package keeps fastboot.bin as the default payload and ships
+    # the alternatives for boards with a different DDR part or layer count.
+    variants = candidate / 'fastboot'
+    if not (variants / 'manifest.json').is_file():
+        raise ValueError('common package lacks fastboot reg variants: ' + str(variants))
+    shutil.copytree(variants, destination / 'fastboot')
     # p7 deviceinfo is part of the common package; a board override wins.
     deviceinfo = candidate / 'deviceinfo.img'
     if not deviceinfo.is_file():
@@ -533,6 +540,7 @@ def package(args):
             shutil.copyfile(raw, publish / 'rootfs.ext4')
         manifest = {'schema': 'histb-images-v1', 'system': args.system, 'target': 'hi3798mv200',
                     'kernel_release': release, 'kernel_sha256': sha256(candidate / 'hi_kernel.bin'),
+                    'fastboot_variants_sha256': sha256(candidate / 'fastboot/manifest.json'),
                     'platform_manifest_sha256': sha256(candidate / 'SHA256SUMS'),
                     'source_rootfs_sha256': source_hash,
                     'rootfs_sha256': sha256(raw),
@@ -550,6 +558,9 @@ def package(args):
         )
         if 'partitions' in formats:
             instructions += 'partitions/: select emmc_partitions.xml in HiTool/HiBurn for eMMC flashing.\n'
+            instructions += ('partitions/fastboot/: one fastboot image per DDR reg table; '
+                             'flash the matching .bin to the 1 MiB fastboot partition when a board '
+                             'uses another DDR configuration than fastboot.bin.\n')
         if 'rootfs' in formats:
             instructions += 'rootfs.ext4: raw filesystem only; not a whole-device boot image.\n'
         if image:

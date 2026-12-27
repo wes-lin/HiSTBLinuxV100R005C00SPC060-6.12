@@ -16,6 +16,11 @@ Hi3798MV200 的三个系统共用 SDK `histb-common-v1`，版本为 `6.12.0-YYYY
   `common-profile.py` 校验两者均存在且内容不同。
 - 保留顶部 64 MiB no-map Logo 显存和 `restore-v1` 声明。bootloader 验证声明与
   地址后保留主图层；内核使用同一早期交接代码。说明见 [Logo 交接](fastboot-logo-handoff.md)。
+- bootloader 为 `source/boot/sysreg/hi3798mv200/` 的每个 DDR reg 表各生成一份
+  fastboot 镜像，放在公共包的 `fastboot/`（`manifest.json` 记录型号、reg 文件名、
+  大小与 SHA-256）。`fastboot.bin` 是默认镜像；`partitions/fastboot/` 同时携带
+  全部变体，按板卡 DDR 类型、容量和板层数选择对应的 `.bin` 写入 1 MiB 的 eMMC
+  fastboot 分区。`common-profile.py` 校验变体数量、SHA-256 和各自嵌入的 reg 表。
 - USB/TF 镜像卷标统一为 `HISTBBOOT`、`SYSTEM`；根分区和文件系统使用公共首启扩容核心。
 
 ## 一次性系统切换

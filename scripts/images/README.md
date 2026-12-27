@@ -19,7 +19,9 @@ python3 scripts/images/package.py --system debian \
 - `partitions/`：`emmc_partitions.xml`、fastboot、bootargs（`bootargs.bin` 与
   `bootargs-force-emmc.bin`）、内核、板级参数、p7 `deviceinfo.img`（512 KiB，其余
   4 MiB 填 `0xFF`）及 `rootfs.ext4`。同时携带两份启动参数文本
-  `emmc_bootargs.txt`、`emmc_bootargs_force_emmc.txt`。rootfs 是 Android sparse，
+  `emmc_bootargs.txt`、`emmc_bootargs_force_emmc.txt`。`partitions/fastboot/`
+  为每种 Hi3798MV200 DDR reg 表各放一份 fastboot 镜像（`manifest.json` 记录对应
+  reg 与 SHA-256）；`fastboot.bin` 仍是公共默认镜像。rootfs 是 Android sparse，
   零块显式 FILL，RAW 单块最大 4 MiB。
 - `<system>-mv200.img`：唯一的 USB/TF 通用整盘镜像；不另生成 usb/tf 命名的副本。
   MBR + 64 MiB FAT32 `HISTBBOOT`（`HIKERNEL.BIN`）+ ext4 `SYSTEM`。

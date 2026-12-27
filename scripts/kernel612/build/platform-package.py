@@ -22,6 +22,11 @@ workspace = tempfile.TemporaryDirectory(prefix='kernel-package-', dir=publish_ou
 out = Path(workspace.name) / 'package'
 out.mkdir()
 shutil.copy2(work / 'bootloader/fastboot/fastboot-burn.bin', out / 'fastboot.bin')
+# Per-register fastboot variants: one image per hi3798mv200 sysreg table.
+variants = work / 'fastboot-variants'
+if not (variants / 'manifest.json').is_file():
+    raise SystemExit('fastboot variants are missing; rerun platform-bootloader.sh')
+shutil.copytree(variants, out / 'fastboot')
 release = (kernel / 'include/config/kernel.release').read_text().strip()
 image = (kernel / 'arch/arm64/boot/Image').read_bytes()
 size = max(len(image), struct.unpack_from('<Q', image, 16)[0])

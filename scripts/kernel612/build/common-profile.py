@@ -68,6 +68,29 @@ def check(candidate):
         raise ValueError("common kernel release must be 6.12.0-YYYYMMDD")
     if b"hisilicon,boot-logo-handoff" not in (candidate / "fastboot.bin").read_bytes():
         raise ValueError("common bootloader lacks Logo handoff support")
+    # Every hi3798mv200 sysreg table must have its own fastboot image, and
+    # every image must carry the Logo handoff support and its own reg table.
+    sysreg = Path(__file__).resolve().parents[3] / "source/boot/sysreg/hi3798mv200"
+    expected_regs = sorted(p.name for p in sysreg.glob("*.reg"))
+    fastboot_variants = candidate / "fastboot"
+    manifest = json.loads((fastboot_variants / "manifest.json").read_text())
+    if manifest.get("schema") != "histb-fastboot-variants-v1" or manifest.get("target") != "hi3798mv200":
+        raise ValueError("common bootloader variant manifest is invalid")
+    variants = manifest.get("variants", [])
+    if sorted(item.get("reg") for item in variants) != expected_regs:
+        raise ValueError("common bootloader variants do not cover every hi3798mv200 reg table")
+    for item in variants:
+        image = fastboot_variants / item["file"]
+        data = image.read_bytes()
+        if len(data) > 1024 * 1024 or hashlib.sha256(data).hexdigest() != item["sha256"]:
+            raise ValueError("common bootloader variant is invalid: " + item["file"])
+        if b"hisilicon,boot-logo-handoff" not in data:
+            raise ValueError("common bootloader variant lacks Logo handoff support: " + item["file"])
+        reg = (sysreg / item["reg"]).read_bytes()
+        if data[0x480:0x480 + len(reg)] != reg or data[0x480 + len(reg):0x2EC0] != bytes(0x2EC0 - 0x480 - len(reg)):
+            raise ValueError("common bootloader variant carries another reg table: " + item["file"])
+        if data[0x480 + 0x20:0x480 + 0x20 + len(item["reg"])] != item["reg"].encode():
+            raise ValueError("common bootloader variant header names another reg table: " + item["file"])
     config = (candidate / "kernel.config").read_text().splitlines()
     # Both env images are generated from checked-in text descriptions: the
     # default USB -> TF -> eMMC boot order and the one-shot eMMC-only override.
